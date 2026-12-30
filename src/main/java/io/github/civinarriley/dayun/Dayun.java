@@ -1,6 +1,7 @@
 package io.github.civinarriley.dayun;
 
 import io.netty.buffer.ByteBuf;
+import net.minecraft.advancements.CriterionTrigger;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -30,6 +31,8 @@ public final class Dayun {
     public static final String ID = "riley_dayun";
     public static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
     static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ID);
+    private static final DeferredRegister<CriterionTrigger<?>> TRIGGERS = DeferredRegister.create(Registries.TRIGGER_TYPE, ID);
+    static final Supplier<TruckTrigger> TRUCKING = TRIGGERS.register("trucking", TruckTrigger::new);
     private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, ID);
     static final Supplier<SoundEvent> START = sound("start"), ENGINE = sound("engine"), BRAKE = sound("brake"), HORN = sound("horn");
     private static Supplier<SoundEvent> sound(String name) {
@@ -52,6 +55,7 @@ public final class Dayun {
 
     public Dayun(IEventBus bus, ModContainer mod) {
         ITEMS.register(bus);
+        TRIGGERS.register(bus);
         SOUNDS.register(bus);
         TYPES.register(bus);
         MENUS.register(bus);

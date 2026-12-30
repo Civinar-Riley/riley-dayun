@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:chest"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.full.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.full.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "full": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "full"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/load"
+}

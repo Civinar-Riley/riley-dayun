@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:coal"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.fuel.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.fuel.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "fuel": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "fuel"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/root"
+}

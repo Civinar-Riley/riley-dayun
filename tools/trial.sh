@@ -120,6 +120,7 @@ else
     guest=$!
     wait "$driver"; wait "$guest"; wait "$server"
     grep -q 'PASS parked' "$trial/Server.log"
+    grep -q 'PASS shared trip' "$trial/Server.log"
     grep -q 'PASS truck stayed' "$trial/Server.log"
     grep -q 'observed stop, driver=false' "$trial/Guest.log"
     grep -q 'PASS chunk reload 162 crates' "$trial/Server.log"
@@ -134,4 +135,6 @@ else
     wait "$server"
     grep -q 'PASS rejoin 162 crates' "$trial/Return.log"
     grep -q 'PASS owner returned' "$trial/Restart.log"
+    grep -q 'PASS advancements survived restart' "$trial/Restart.log"
+    grep -q 'PASS last slot credit' "$trial/Restart.log"
 fi

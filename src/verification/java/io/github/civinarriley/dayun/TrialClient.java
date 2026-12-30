@@ -254,6 +254,8 @@ public final class TrialClient {
             check(menu.page.get()==1 && used==27,"second page count="+used);
             log("page="+menu.page.get()+" first="+menu.getSlot(0).getItem()+" last="+menu.getSlot(53).getItem());
             shot(mc,"cargo");
+            // Take one stack and put it back through the real client menu, preserving the test load.
+            for (int i=0;i<2;i++) mc.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,p);
         }
         if (seated==218) {
             if (mc.screen!=null) p.closeContainer();
@@ -264,6 +266,9 @@ public final class TrialClient {
             check(mc.screen instanceof TruckScreen && p.containerMenu instanceof TruckMenu menu && menu.mode==TruckMenu.TANK
                 && menu.range.get()==3200 && !t.state(Truck.OPEN),"fuel menu or cargo still open");
             shot(mc,"fuel");
+            if (p.containerMenu instanceof TruckMenu tank) {
+                for (int i=0;i<2;i++) mc.gameMode.handleInventoryMouseClick(tank.containerId,0,0,ClickType.PICKUP,p);
+            }
         }
         if (seated==257) { if (mc.screen!=null) p.closeContainer(); camera(mc,t,2.67,1.7,2.48,2.48,1.66); }
         if (seated==280) {
@@ -354,6 +359,17 @@ public final class TrialClient {
         if (seated==669) KeyMapping.click(mc.options.keyAdvancements.getKey());
         if (seated==676) {
             check(mc.screen instanceof AdvancementsScreen,"advancements blocked outside the cab");
+            var book=mc.getConnection().getAdvancements();
+            var root=book.get(Dayun.id("road/root"));
+            check(root!=null && root.value().display().isPresent()
+                && net.minecraft.client.resources.language.I18n.exists("advancements.riley_dayun.root.title"),"truck tab or translation missing");
+            for (String name:new String[]{"parts","assembly","fuel","repair","pack","drive","reverse","night","load","full","haul"})
+                check(book.get(Dayun.id("road/"+name))!=null,"missing visible advancement "+name);
+            check(book.get(Dayun.id("road/impact"))==null,"hidden advancement visible early");
+            book.setSelectedTab(root,true);
+        }
+        if (seated==690) shot(mc,"advancements");
+        if (seated==698) {
             log((errors==0?"PASS":"FAIL")+" solo "+t.position()+" audio="+sounds); close(mc);
         }
     }

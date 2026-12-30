@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "riley_dayun:trailer"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.load.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.load.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "load": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "load"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/root"
+}

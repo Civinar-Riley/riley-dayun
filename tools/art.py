@@ -66,3 +66,14 @@ for y in range(32):
         c=165 if y%8==0 else rand.choice([215,234,247,255])
         atlas.putpixel((x,y+32),(c,c,c,255))
 atlas.save(root/'textures/entity/truck.png')
+
+# A seamless, worn lane marking over the dark asphalt of the advancement tab.
+road=root/'textures/gui/advancements'
+road.mkdir(parents=True,exist_ok=True)
+tile=Image.new('RGB',(16,16))
+for y in range(16):
+    for x in range(16):
+        shade=rand.choice([-5,-3,-1,0,0,2,3,6])
+        base=(65,62,50) if y==7 and 3<=x<12 else (34,43,52)
+        tile.putpixel((x,y),tuple(c+shade for c in base))
+tile.save(road/'asphalt.png')

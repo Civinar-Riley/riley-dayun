@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "riley_dayun:cab"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.drive.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.drive.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "drive": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "drive"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/root"
+}

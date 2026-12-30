@@ -44,6 +44,7 @@ public final class TruckItem extends Item {
         truck.initialize(plan.target,p,c.getItemInHand());
         if (!level.addFreshEntity(truck)) return InteractionResult.FAIL;
         c.getItemInHand().consume(1,p);
+        TruckTrigger.Action.USE.fire(p);
         return InteractionResult.CONSUME;
     }
 }

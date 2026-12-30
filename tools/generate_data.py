@@ -1,4 +1,4 @@
-"""Rebuild crafting data and the verification-only concrete test pad. Python 3, standard library."""
+"""Rebuild recipes, advancements and the verification-only test pad. Python 3, standard library."""
 from pathlib import Path
 import json,struct,gzip
 ROOT=Path(__file__).resolve().parents[1]
@@ -21,6 +21,44 @@ for name,pattern,unlock in [('axle',['CIC','III','CIC'],'I'),('cab',['WWW','GRG'
         'material':{'trigger':'minecraft:inventory_changed','conditions':{'items':[{'items':parts[unlock]}]}},
         'known':{'trigger':'minecraft:recipe_unlocked','conditions':{'recipe':recipe_id}}},
         'requirements':[['material','known']],'rewards':{'recipes':[recipe_id]}})
+
+
+def crafted(part):
+    return {'trigger':'minecraft:recipe_crafted','conditions':{'recipe_id':'riley_dayun:'+part}}
+
+
+def milestone(name, parent, item, frame='task', *, criteria=None, hidden=False):
+    key='advancements.riley_dayun.'+name
+    display={'icon':{'id':item},'title':{'translate':key+'.title'},'description':{'translate':key+'.description'},
+             'frame':frame,'show_toast':True,'announce_to_chat':frame!='task','hidden':hidden}
+    if criteria is None:
+        criteria={name:{'trigger':'riley_dayun:trucking','conditions':{'action':name}}}
+    data={'display':display,'criteria':criteria}
+    if parent:
+        data['parent']='riley_dayun:road/'+parent
+    else:
+        display['background']='riley_dayun:textures/gui/advancements/asphalt.png'
+        data['requirements']=[list(criteria)]  # Parts, a complete truck or using one in an existing world.
+    write(DATA/'advancement/road'/f'{name}.json',data)
+
+
+truck_items=[parts[k] for k in 'AHT']+['riley_dayun:truck']
+milestone('root',None,'riley_dayun:truck',criteria={
+    'inventory':{'trigger':'minecraft:inventory_changed','conditions':{'items':[{'items':truck_items}]}},
+    'use':{'trigger':'riley_dayun:trucking'}})
+milestone('parts','root','riley_dayun:axle',criteria={p:crafted(p) for p in ('axle','cab','trailer')})
+milestone('assembly','parts','minecraft:crafting_table','goal',criteria={'assembly':crafted('truck')})
+milestone('crew','assembly','minecraft:oak_boat','goal')
+milestone('fuel','root','minecraft:coal')
+milestone('repair','fuel','minecraft:iron_ingot')
+milestone('pack','repair','minecraft:ender_chest')
+milestone('drive','root','riley_dayun:cab')
+milestone('reverse','drive','minecraft:comparator','challenge')
+milestone('night','reverse','minecraft:lantern')
+milestone('impact','night','minecraft:zombie_head','challenge',hidden=True)
+milestone('load','root','riley_dayun:trailer')
+milestone('full','load','minecraft:chest','goal')
+milestone('haul','full','minecraft:shulker_box','challenge')
 
 
 def i(n): return struct.pack('>i',n)

@@ -31,6 +31,7 @@ public final class Truck extends Entity {
     static final int PARKED=1, BRAKE=2, LIGHTS=4, HORN=8, RUNNING=16, OPEN=32, LOCKED=64, POWER=128;
     private final TruckPart[] parts;
     final Drive drive = new Drive();
+    private final TruckTrip trip = new TruckTrip();
     final Freight freight = new Freight(this);
     final Impact impact = new Impact(this);
     UUID owner;
@@ -77,13 +78,23 @@ public final class Truck extends Entity {
     public int range() { return entityData.get(RANGE); }
     public int health() { return entityData.get(HEALTH); }
     void setHealth(int value) { entityData.set(HEALTH,clamp(value,0,100)); }
-    void refreshFreight() { entityData.set(LOAD,freight.occupied); entityData.set(RANGE,(int)ceil(freight.range())); }
+    void refreshFreight() {
+        entityData.set(LOAD,freight.occupied);
+        entityData.set(RANGE,(int)ceil(freight.range()));
+        if (freight.occupied<freight.cargo.getContainerSize()) trip.unloaded();
+    }
     boolean parked() { return drive.parked && drive.speed==0; }
     boolean owner(Player p) { return p.getUUID().equals(owner); }
     boolean mayDrive(Player p) { return owner(p) || publicDrive; }
     public boolean isDriver(Entity e) { return e!=null && e.getId()==entityData.get(DRIVER) && e.getVehicle()==this; }
     Player driver() {
         for (Entity e:getPassengers()) if (e instanceof Player p && isDriver(p) && p.isAlive() && !p.isSpectator()) return p;
+        return null;
+    }
+    private Player guest() {
+        int id=entityData.get(GUEST);
+        if (id!=-1) for (Entity e:getPassengers())
+            if (e.getId()==id && e instanceof Player p && p.isAlive() && !p.isSpectator()) return p;
         return null;
     }
     Road.Body body() {
@@ -138,6 +149,7 @@ public final class Truck extends Entity {
                     if (left) { keys=0; exitId=-1; lastInput=tickCount; }
                     p.setYRot(getYRot()); p.setYHeadRot(getYRot()); p.setXRot(0);
                     positionRider(p);
+                    TruckTrigger.Action.USE.fire(p);
                 }
             }
             case REAR -> freight.open(p,part,false);
@@ -151,9 +163,10 @@ public final class Truck extends Entity {
         super.removePassenger(e);
         if (level().isClientSide) return;
         if (e.getId()==entityData.get(DRIVER)) {
+            trip.driverLeft();
             lastDriver=e.getId(); entityData.set(DRIVER,-1); keys=0; running=false; exitId=-1;
         }
-        if (e.getId()==entityData.get(GUEST)) entityData.set(GUEST,-1);
+        if (e.getId()==entityData.get(GUEST)) { trip.guestLeft(); entityData.set(GUEST,-1); }
     }
     // Deliberately leave getControllingPassenger null. Vanilla clients must not move this vehicle.
     @Override protected void positionRider(Entity e, MoveFunction move) {
@@ -225,12 +238,16 @@ public final class Truck extends Entity {
         boolean hasFuel=creativeTrip || freight.range()>1e-7;
         boolean throttle=(keys & (Drive.FORWARD|Drive.REVERSE))!=0;
         if (throttle && (locked || health()==0 || !hasFuel)) prompt(p, locked?"loading":health()==0?"broken":"empty");
+        boolean wasParked=drive.parked;
         double before=drive.speed;
         double distance=drive.tick(keys,load(),entityData.get(BEND),entityData.get(SLOPE),hasFuel,cut || locked || health()==0);
         if (drive.powered) running=true;
         if (drive.parked || !hasFuel || health()==0 || !allowed) running=false;
         if (distance!=0) moveRig(distance,p,creativeTrip,before);
-        if (drive.parked) creativeTrip=false;
+        if (drive.parked) {
+            creativeTrip=false;
+            if (!wasParked) trip.parked(p,!cut && (keys & Drive.PARK)!=0,entityData.get(BEND));
+        }
         if (drive.parked && p!=null && (!allowed || exitId==p.getId())) p.stopRiding();
         entityData.set(SPEED,(float)drive.speed);
         entityData.set(STEER,(float)drive.steer);
@@ -256,9 +273,12 @@ public final class Truck extends Entity {
         if (accepted>0) {
             position(at);
             if (!free) freight.travel(accepted,p);
+            if (p!=null && mayDrive(p))
+                trip.moved(p,guest(),copySign(accepted,distance),load()==freight.cargo.getContainerSize(),headlights);
             if (distance>0 && p!=null && mayDrive(p) && drive.speed>=6) impact.front(start,at,p,drive.speed);
         }
         if (road.problem!=Road.Obstacle.CLEAR) {
+            trip.blocked();
             if (road.problem==Road.Obstacle.WALL || road.problem==Road.Obstacle.ENTITY) impact.crash(max(abs(before),abs(drive.speed)));
             prompt(p,"block."+road.problem.name().toLowerCase(Locale.ROOT));
             drive.stop(keys); running=false;
@@ -280,6 +300,7 @@ public final class Truck extends Entity {
         entityData.set(SLOPE,n.getFloat("Grade")); entityData.set(REAR_SLOPE,n.getFloat("RearGrade"));
         recoveryDelay=clamp(n.getInt("Recovery"),0,600);
         keys=0; running=false; creativeTrip=false; drive.stop(0);
+        trip.driverLeft();
         entityData.set(STATE,PARKED | (headlights?LIGHTS:0));
         freight.load(n,true);
         for (TruckPart part:parts) part.update(body());

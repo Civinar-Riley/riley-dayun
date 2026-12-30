@@ -1,0 +1,44 @@
+{
+  "display": {
+    "icon": {
+      "id": "riley_dayun:truck"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.root.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.root.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false,
+    "background": "riley_dayun:textures/gui/advancements/asphalt.png"
+  },
+  "criteria": {
+    "inventory": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "riley_dayun:axle",
+              "riley_dayun:cab",
+              "riley_dayun:trailer",
+              "riley_dayun:truck"
+            ]
+          }
+        ]
+      }
+    },
+    "use": {
+      "trigger": "riley_dayun:trucking"
+    }
+  },
+  "requirements": [
+    [
+      "inventory",
+      "use"
+    ]
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:oak_boat"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.crew.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.crew.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "crew": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "crew"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/assembly"
+}

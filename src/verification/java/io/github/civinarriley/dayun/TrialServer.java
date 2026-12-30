@@ -114,6 +114,11 @@ public final class TrialServer {
             if (driver.isRemoved()) { disconnectSpeed=t.speed(); log("disconnect speed="+disconnectSpeed); state(4); }
         }
         if (phase==4 && elapsed>=30) {
+            if (AdvancementTests.done(driver,"crew") && AdvancementTests.done(guest,"crew")
+                && AdvancementTests.done(driver,"drive") && !AdvancementTests.done(guest,"drive")
+                && !AdvancementTests.done(driver,"full") && !AdvancementTests.done(guest,"full"))
+                log("PASS shared trip, driver credit only, no passive cargo credit");
+            else log("FAIL advancement credit after disconnect");
             if (crossedChunk && disconnectSpeed>2 && t.driver()==null && t.parked() && guest.getVehicle()==t && t.getZ()>-7) log("PASS parked after driver disconnect, passenger retained, crossed chunk, z="+t.getZ());
             else log("FAIL disconnect parked="+t.parked()+" passengers="+t.getPassengers()+" crossed="+crossedChunk+" z="+t.getZ());
             state(5);
@@ -189,6 +194,9 @@ public final class TrialServer {
             driver=server.getPlayerList().getPlayerByName("Driver");
             if (driver==null) return;
             if (!t.owner(driver) || driver.isPassenger() || !intact(t)) { log("FAIL returning owner"); finishReopen(server); return; }
+            if (AdvancementTests.done(driver,"drive") && AdvancementTests.done(driver,"crew") && !AdvancementTests.done(driver,"full"))
+                log("PASS advancements survived restart");
+            else log("FAIL advancement persistence");
             var at=t.body().at(-9.1,0,0,true);
             driver.teleportTo(level,at.x,at.y,at.z,(float)t.body().pose().trailer(),0);
             state(2);
@@ -199,6 +207,9 @@ public final class TrialServer {
                 && driver.getInventory().findSlotMatchingItem(TruckTests.crate(161))>=0) sawTake=true;
         }
         if (driver.isRemoved() && !t.freight.locked()) {
+            if (AdvancementTests.done(driver,"full") && AdvancementTests.done(driver,"load") && !AdvancementTests.done(driver,"haul"))
+                log("PASS last slot credit on reload");
+            else log("FAIL advancement credit after loading");
             if (pages==7 && sawTake && intact(t) && t.parked() && !t.isVehicle() && level.getEntity(t.getUUID())==t
                 && !t.state(Truck.OPEN|Truck.LOCKED|Truck.RUNNING)
                 && driver.getInventory().countItem(Items.SHULKER_BOX)==0)

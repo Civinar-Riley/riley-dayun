@@ -87,7 +87,20 @@ public final class TruckMenu extends AbstractContainerMenu {
         return true;
     }
     @Override public void clicked(int i,int button,ClickType type,Player p) {
-        if (mode!=MANAGE && stillValid(p)) super.clicked(i,button,type,p);
+        if (mode==MANAGE || !stillValid(p)) return;
+        // Compare the server's stock around this player's click. Other viewers also get slot updates.
+        if (stock==null) { super.clicked(i,button,type,p); return; }
+        int before=stock.occupied;
+        ItemStack fuel=mode==TANK ? stock.fuel.getItem(0).copy() : ItemStack.EMPTY;
+        super.clicked(i,button,type,p);
+        if (mode==TANK) {
+            var after=stock.fuel.getItem(0);
+            if (Freight.accepts(after) && (!after.is(fuel.getItem()) || after.getCount()>fuel.getCount()))
+                TruckTrigger.Action.FUEL.fire(p);
+        } else if (stock.occupied>before) {
+            TruckTrigger.Action.LOAD.fire(p);
+            if (stock.occupied==stock.cargo.getContainerSize()) TruckTrigger.Action.FULL.fire(p);
+        }
     }
     @Override public ItemStack quickMoveStack(Player p,int i) {
         if (mode==MANAGE || !stillValid(p) || i<0 || i>=slots.size()) return ItemStack.EMPTY;

@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:comparator"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.reverse.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.reverse.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "reverse": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "reverse"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/drive"
+}

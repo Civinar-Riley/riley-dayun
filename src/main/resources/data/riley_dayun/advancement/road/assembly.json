@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:crafting_table"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.assembly.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.assembly.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "assembly": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipe_id": "riley_dayun:truck"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/parts"
+}

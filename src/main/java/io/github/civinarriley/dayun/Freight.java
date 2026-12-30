@@ -71,6 +71,7 @@ final class Freight {
             else {
                 truck.setHealth(truck.health()+20);
                 s.consume(1,p);
+                TruckTrigger.Action.REPAIR.fire(p);
                 p.displayClientMessage(Component.translatable("dayun.repaired",truck.health()),true);
             }
         } else open(p,part,true);
@@ -82,8 +83,9 @@ final class Freight {
     }
     void manage(Player p) { if (truck.owner(p)) show(p,null,TruckMenu.MANAGE); }
     private void show(Player p,TruckPart part,int mode) {
-        p.openMenu(new SimpleMenuProvider((id,inv,who) -> new TruckMenu(id, inv, this, part, mode),
+        var opened=p.openMenu(new SimpleMenuProvider((id,inv,who) -> new TruckMenu(id, inv, this, part, mode),
             Component.translatable("dayun.menu."+mode)),buf -> buf.writeVarInt(mode));
+        if (opened.isPresent()) TruckTrigger.Action.USE.fire(p);
     }
     void pack(Player p) {
         if (!ready(p)) return;
@@ -97,6 +99,7 @@ final class Freight {
         p.getInventory().setItem(slot,out);
         p.getInventory().setChanged();
         truck.discard();
+        TruckTrigger.Action.PACK.fire(p);
     }
     boolean ready(Player p) {
         if (!truck.isAlive() || !truck.owner(p) || !truck.parked() || truck.isVehicle() || locked()) {

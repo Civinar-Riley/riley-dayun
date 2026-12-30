@@ -14,8 +14,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.CraftingMenu;
 import java.util.List;
@@ -43,7 +42,7 @@ import static net.minecraft.world.InteractionHand.MAIN_HAND;
 @GameTestHolder(Dayun.ID)
 @PrefixGameTestTemplate(false)
 public class TruckTests {
-    private record Rig(Truck t,Player p,BlockPos pad) {
+    record Rig(Truck t,Player p,BlockPos pad) {
         void drive(int keys,int ticks) {
             for (int i=0;i<ticks;i++) { t.input(p,keys); t.tick(); }
         }
@@ -52,20 +51,22 @@ public class TruckTests {
         }
         double travelled() { return t.getZ()-pad.getZ()-7.55; }
     }
-    private static BlockPos pad(GameTestHelper h) {
+    static BlockPos pad(GameTestHelper h) {
         for (int y=2;y>=0;y--) {
             var pos=h.absolutePos(new BlockPos(14,y,1));
             if (h.getLevel().getBlockState(pos).is(Blocks.STONE)) return pos;
         }
         throw new AssertionError("missing test pad");
     }
-    private static boolean place(Player p,BlockPos pad) {
+    static boolean place(Player p,BlockPos pad) {
         var hit=new BlockHitResult(Vec3.atBottomCenterOf(pad.above()),Direction.UP,pad,false);
         return Dayun.TRUCK.get().useOn(new UseOnContext(p,MAIN_HAND,hit)).consumesAction();
     }
     private static Rig rig(GameTestHelper h) {
+        return rig(h,h.makeMockPlayer(GameType.SURVIVAL));
+    }
+    static Rig rig(GameTestHelper h,Player p) {
         BlockPos pad=pad(h);
-        var p=h.makeMockPlayer(GameType.SURVIVAL);
         p.moveTo(Vec3.atBottomCenterOf(pad.above()).add(0,0,-2),0,0);
         p.setItemInHand(MAIN_HAND,new ItemStack(Dayun.TRUCK.get()));
         h.assertTrue(place(p,pad) && p.getMainHandItem().isEmpty(),"real placement failed at "+pad);
@@ -285,7 +286,7 @@ public class TruckTests {
             new ItemStack(Items.DIAMOND,1+i%64),new ItemStack(Items.EMERALD,1+i/64))));
         return stack;
     }
-    private static TruckMenu view(Rig r,Player p,int mode) {
+    static TruckMenu view(Rig r,Player p,int mode) {
         TruckPart part=r.t.getParts()[mode==TruckMenu.CARGO?4:2];
         p.setPos(part.position().add(0,0,-1));
         TruckMenu menu=new TruckMenu(4,p.getInventory(),r.t.freight,part,mode);
@@ -574,7 +575,8 @@ public class TruckTests {
         h.succeed();
     }
     @GameTest(template="pad") public static void frontImpact(GameTestHelper h) {
-        Rig r=rig(h);
+        var driver=AdvancementTests.player(h);
+        Rig r=rig(h,driver);
         var z=EntityType.ZOMBIE.create(h.getLevel());
         z.setNoAi(true); z.setItemSlot(EquipmentSlot.HEAD,ItemStack.EMPTY);
         z.setPos(r.t.body().at(29,0,0,false)); h.getLevel().addFreshEntity(z);
@@ -583,8 +585,11 @@ public class TruckTests {
         var wolf=EntityType.WOLF.create(h.getLevel()); wolf.tame(r.p); wolf.setNoAi(true);
         wolf.setPos(r.t.body().at(26,0,0,false)); h.assertTrue(h.getLevel().addFreshEntity(wolf),"missing pet");
         float petHealth=wolf.getHealth();
-        r.drive(FORWARD,105);
+        r.drive(FORWARD,97);
+        h.assertTrue(!AdvancementTests.done(driver,"impact"),"earned impact before the kill");
+        r.drive(FORWARD,8);
         h.assertTrue(z.isDeadOrDying(),"full-speed zombie survived HP="+z.getHealth());
+        h.assertTrue(AdvancementTests.done(driver,"impact"),"missing hostile impact");
         h.assertTrue(wolf.getHealth()==petHealth && wolf.getDeltaMovement().lengthSqr()==0,"pet hit");
         h.assertTrue(cow.getHealth()==cow.getMaxHealth() && villager.getHealth()==villager.getMaxHealth(),"protected mob damaged");
         h.succeed();
@@ -696,24 +701,21 @@ public class TruckTests {
     }
     private static void craft(GameTestHelper h,Player p,Item expected,Item... items) {
         var inv=p.getInventory();
-        var menu=new CraftingMenu(1,inv);
+        var menu=new CraftingMenu(1,inv,ContainerLevelAccess.create(h.getLevel(),pad(h)));
         for (int k=0;k<9;k++) {
             int slot=inv.findSlotMatchingItem(new ItemStack(items[k]));
             h.assertTrue(slot>=0,"missing ingredient "+items[k]+" for "+expected);
             menu.getSlot(k+1).set(inv.removeItem(slot,1));
         }
-        var input=CraftingInput.of(3,3,menu.slots.subList(1,10).stream().map(s -> s.getItem()).toList());
-        var recipe=h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING,input,h.getLevel()).orElseThrow();
-        var result=recipe.value().assemble(input,h.getLevel().registryAccess());
+        var result=menu.getSlot(0).getItem();
         h.assertTrue(result.is(expected) && result.getCount()==1,"wrong output "+result);
-        // A mock player's menu lacks a server connection. Supply the result, then let vanilla consume the grid.
-        menu.getSlot(0).set(result);
         menu.clicked(0,0,ClickType.PICKUP,p);
         h.assertTrue(menu.getCarried().is(expected) && inv.add(menu.getCarried()),"missing crafted part "+expected);
+        p.inventoryMenu.broadcastChanges();
         for (int k=0;k<=9;k++) h.assertTrue(!menu.getSlot(k).hasItem(),"unconsumed ingredient "+k);
     }
     @GameTest(template="pad") public static void survivalRecipes(GameTestHelper h) {
-        var p=h.makeMockPlayer(GameType.SURVIVAL);
+        var p=AdvancementTests.player(h);
         var inv=p.getInventory();
         var c=Items.COAL; var i=Items.IRON_INGOT; var b=Items.IRON_BLOCK; var w=Items.WHITE_WOOL; var s=Items.CHEST;
         for (ItemStack stack:List.of(new ItemStack(i,64),new ItemStack(c,15),new ItemStack(Items.CHARCOAL,5),
@@ -721,10 +723,15 @@ public class TruckTests {
             h.assertTrue(inv.add(stack),"initial supplies");
         var a=Dayun.AXLE.get(); var cab=Dayun.CAB.get(); var trailer=Dayun.TRAILER.get();
         for (int n=0;n<4;n++) craft(h,p,b,i,i,i,i,i,i,i,i,i);
+        h.assertTrue(!AdvancementTests.done(p,"root"),"iron alone opened the truck tab");
         for (int n=0;n<5;n++) craft(h,p,a,c,i,Items.CHARCOAL,i,i,i,c,i,c);
+        h.assertTrue(AdvancementTests.done(p,"root") && !AdvancementTests.done(p,"parts"),"five axles counted as three parts");
         craft(h,p,cab,w,w,w,Items.GLASS,Items.REDSTONE,Items.GLASS,b,Items.FURNACE,b);
+        h.assertTrue(!AdvancementTests.done(p,"parts"),"missing trailer");
         craft(h,p,trailer,w,w,w,s,s,s,b,i,b);
+        h.assertTrue(AdvancementTests.done(p,"parts") && !AdvancementTests.done(p,"assembly"),"parts or early assembly");
         craft(h,p,Dayun.TRUCK.get(),cab,i,trailer,a,i,a,a,a,a);
+        h.assertTrue(AdvancementTests.done(p,"assembly"),"missing assembly advancement");
         int slot=inv.findSlotMatchingItem(new ItemStack(Dayun.TRUCK.get()));
         h.assertTrue(slot>=0 && inv.removeItem(slot,1).is(Dayun.TRUCK.get()) && inv.isEmpty(),"leftover parts or materials");
         h.succeed();

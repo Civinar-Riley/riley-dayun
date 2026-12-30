@@ -47,6 +47,7 @@ final class Impact {
             if (e.hurt(t.damageSources().playerAttack(driver),amount)) {
                 e.knockback(.7+1.35*f,cab.sin,-cab.cos);
                 e.hurtMarked=true;
+                if (e instanceof Enemy && !e.isAlive()) TruckTrigger.Action.IMPACT.fire(driver);
             }
         }
     }

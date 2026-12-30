@@ -1,0 +1,26 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:shulker_box"
+    },
+    "title": {
+      "translate": "advancements.riley_dayun.haul.title"
+    },
+    "description": {
+      "translate": "advancements.riley_dayun.haul.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "haul": {
+      "trigger": "riley_dayun:trucking",
+      "conditions": {
+        "action": "haul"
+      }
+    }
+  },
+  "parent": "riley_dayun:road/full"
+}
