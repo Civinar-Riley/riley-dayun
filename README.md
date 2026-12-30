@@ -22,7 +22,7 @@
 
 这辆车长 10.6 格，宽 2.6 格，高 3.65 格。车头拐过去了，挂车还会往弯里切。低速打满方向时，后三轴中心比牵引点向内多走约 2 格。绕树时晚一点打方向，给车尾留出空间。
 
-**试玩版 `0.1.0-alpha.2`** · [安装与构建](#-安装) · [驾驶数据和联机验收](docs/试玩验收.md) · [首版设计计划书](docs/设计计划书.md)
+**试玩版 `0.1.0-alpha.4`** · [安装与构建](#-安装) · [驾驶数据和联机验收](docs/试玩验收.md#alpha4) · [首版设计计划书](docs/设计计划书.md)
 
 ## 📷 界面预览
 
@@ -33,8 +33,10 @@
 | ![五轴侧视](previews/gameplay/side.webp) | ![半载时的对开门和两组货箱](previews/gameplay/loading.webp) |
 | [第一人称驾驶室](previews/gameplay/interior.webp) | [第三人称跟车](previews/gameplay/drive.webp) |
 | ![左舵方向盘和仪表台](previews/gameplay/interior.webp) | ![前进时的偏置视角](previews/gameplay/drive.webp) |
+| [贴墙时换到开阔一侧](previews/gameplay/sidewall.webp) | [低顶隧道内倒车](previews/gameplay/tunnel-reverse.webp) |
+| ![镜头移到远离石墙的一侧，能看见车头前的道路](previews/gameplay/sidewall.webp) | ![降低镜头后，车尾两角与两侧墙壁间的空隙清晰可见](previews/gameplay/tunnel-reverse.webp) |
 
-[倒车视角和仪表栏](previews/gameplay/reverse.webp) · [三页货厢](previews/gameplay/cargo.png) · [燃料箱](previews/gameplay/fuel.png) · [车辆管理](previews/gameplay/manage.png)
+[低树冠](previews/gameplay/canopy.webp) · [隧道内前行](previews/gameplay/tunnel.webp) · [入夜后的车灯](previews/gameplay/dusk.webp) · [倒车视角和仪表栏](previews/gameplay/reverse.webp) · [三页货厢](previews/gameplay/cargo.png) · [燃料箱](previews/gameplay/fuel.png) · [车辆管理](previews/gameplay/manage.png)
 
 ## ✨ 功能特性
 
@@ -61,7 +63,7 @@
 
 使用 **Java 21、Minecraft 1.21.1、NeoForge 21.1.268**。这是本次测试组合，无需额外车辆框架或动画库。[模组清单](src/main/resources/META-INF/neoforge.mods.toml)列出了兼容范围。
 
-1. 从源码构建时，在仓库根目录运行 `./gradlew clean build`，Windows 用 `.\gradlew.bat clean build`。成功后在 `build/libs/` 取出 `riley-dayun-1.21.1-0.1.0-alpha.2.jar`。已有成品可跳过构建，文件大小和 SHA-256 见[成品校验](docs/试玩验收.md#alpha2-jar)。
+1. 从源码构建时，在仓库根目录运行 `./gradlew clean build`，Windows 用 `.\gradlew.bat clean build`。成功后在 `build/libs/` 取出 `riley-dayun-1.21.1-0.1.0-alpha.4.jar`。已有成品可跳过构建，文件大小和 SHA-256 见[成品校验](docs/试玩验收.md#alpha4-jar)。
 2. 将成品放入游戏实例的 `mods/`。联机时，服务端和每位玩家都装同一版，移除重复的旧版。
 3. 启动游戏，在模组列表中查找“莱利的大运”。首次试驾建议新建测试世界。带 `-verification` 后缀的包仅用于开发验收。
 
@@ -79,6 +81,8 @@
 | 右键侧面油箱 | 停稳驻车后添加煤炭或木炭。拿铁锭潜行右键油箱，每个修复 20 点车况 |
 | 右键尾门 | 各人可独立翻页。快速存入优先填当前页，放不下再找其他页 |
 | 车主潜行右键驾驶室 | 管理权限、扶正救援或收车。驾驶和货厢默认仅车主可用，副驾不受这两项限制 |
+
+**自动跟车**　贴墙时，镜头会尝试换到开阔的一侧。低树冠或隧道顶挡住两侧视线时，镜头会暂时移到驾驶位，倒车时压低到能看见车尾两角的高度。回到开阔路面后自动恢复，无需再按 F5。
 
 服主可在 `config/riley_dayun-server.toml` 设置 `damagePlayers = false`，关闭车辆对玩家的撞击伤害与击飞。允许撞人时，直接伤害最高 8 点，即 4 颗心。
 
@@ -114,6 +118,8 @@
 
 | 版本 | 文件与范围 |
 | --- | --- |
+| 0.1.0-alpha.4 | 修复驶出浅沟时误停、贴墙与低顶下镜头被车厢挡住的问题。见[34 项游戏测试、试驾和成品校验](docs/试玩验收.md#alpha4) |
+| 0.1.0-alpha.3 | 修复过坡顶误停，补充坡道、绕树倒车入库和满载运输测试。见[验收记录](docs/试玩验收.md#alpha3) |
 | 0.1.0-alpha.2 | 修复驾驶时短按 L 误开进度页、车灯未切换的问题。新增[满载车队测试与成品校验](docs/试玩验收.md#alpha2) |
 | 0.1.0-alpha.1 | `riley-dayun-1.21.1-0.1.0-alpha.1.jar`，双座驾驶、三页货运、车辆音效、维修与联机。见[测试记录和校验值](docs/试玩验收.md#alpha1) |
 
