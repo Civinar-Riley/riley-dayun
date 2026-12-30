@@ -2,7 +2,7 @@
 # Linux test launcher for isolated client worlds and loopback-only servers.
 # Prepare with: ./gradlew -Pverification classes createClientLaunchScript createServerLaunchScript
 set -euo pipefail
-mode=$1
+mode=${1:-}
 case "$mode" in
     solo|duo|fleet) ;;
     *) echo 'Usage: bash tools/trial.sh solo|duo|fleet' >&2; exit 2 ;;
@@ -61,6 +61,19 @@ function finish_trial() {
     if grep -qE 'DAYUN (FLEET|SERVER|CLIENT) .*FAIL' "$trial/"*.log; then result=1; fi
     exit "$result"
 }
+
+function wait_for_server() {
+    local log=$1 marker=$2
+    for i in {1..90}; do
+        if [[ -f $log ]] && grep -qF "$marker" "$log"; then return 0; fi
+        if ! kill -0 "$server" 2>/dev/null; then break; fi
+        sleep 1
+    done
+    echo "Server did not reach '$marker' in $log" >&2
+    if [[ -f $log ]]; then tail -25 "$log" >&2; fi
+    return 1
+}
+
 trap finish_trial EXIT
 fps=42
 if [[ $mode == solo ]]; then
@@ -92,12 +105,7 @@ max-players=2
 EOF
 run_game server Server 1280 >"$trial/Server.log" 2>&1 &
 server=$!
-for i in {1..90}; do
-    if grep -q 'Done (' "$trial/Server.log"; then break; fi
-    if ! kill -0 "$server" 2>/dev/null; then tail -25 "$trial/Server.log"; exit 1; fi
-    sleep 1
-done
-grep -q 'Done (' "$trial/Server.log"
+wait_for_server "$trial/Server.log" 'Done ('
 join=(--quickPlayMultiplayer "127.0.0.1:$port")
 if [[ $mode == fleet ]]; then
     fps=120
@@ -114,7 +122,16 @@ else
     grep -q 'PASS parked' "$trial/Server.log"
     grep -q 'PASS truck stayed' "$trial/Server.log"
     grep -q 'observed stop, driver=false' "$trial/Guest.log"
-    mode=save-reopen
-    (run_game server Server 1280) >"$trial/Restart.log" 2>&1
-    grep -q 'PASS restart 162 crates' "$trial/Restart.log"
+    grep -q 'PASS chunk reload 162 crates' "$trial/Server.log"
+    mode=return
+    run_game server Server 1280 >"$trial/Restart.log" 2>&1 &
+    server=$!
+    wait_for_server "$trial/Restart.log" 'PASS restart 162 crates'
+    before=$(sed -n 's/^.*PASS truck stayed .*owner=/owner=/p' "$trial/Server.log")
+    after=$(sed -n 's/^.*PASS restart .*owner=/owner=/p' "$trial/Restart.log")
+    [[ -n "$before" && "$before" == "$after" ]]
+    (run_game client Return 1408 --username Driver "${join[@]}" --width 960 --height 540) >"$trial/Return.log" 2>&1
+    wait "$server"
+    grep -q 'PASS rejoin 162 crates' "$trial/Return.log"
+    grep -q 'PASS owner returned' "$trial/Restart.log"
 fi

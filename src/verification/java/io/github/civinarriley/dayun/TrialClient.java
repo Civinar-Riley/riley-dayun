@@ -10,9 +10,11 @@ import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -74,6 +76,7 @@ public final class TrialClient {
         if (System.currentTimeMillis()-since>170000) { log("FAIL timeout progress="+progress+" screen="+mc.screen); close(mc); return; }
         ticks++;
         if (mode.equals("solo")) { solo(mc); return; }
+        if (mode.equals("return")) { revisit(mc); return; }
         if (!mode.equals("duo")) return;
         var p=mc.player;
         boolean pilot=mc.getUser().getName().equals("Driver");
@@ -123,6 +126,37 @@ public final class TrialClient {
                 check(loops.values().stream().allMatch(TickableSoundInstance::isStopped),"audio left playing");
                 log("observed stop, driver="+t.isDriver(p)+" rear="+t.getParts()[4].position()+" audio="+sounds); close(mc);
             }
+        }
+    }
+    private static void revisit(Minecraft mc) {
+        var p=mc.player;
+        if (mc.level==null || p==null || mc.getOverlay()!=null) return;
+        if (progress==0 && mc.screen==null && mc.hitResult instanceof EntityHitResult hit
+            && hit.getEntity() instanceof TruckPart part && part.zone==TruckPart.Zone.REAR) {
+            check(!p.isPassenger() && part.getParent().state(Truck.PARKED),"returning in motion");
+            mc.gameMode.interactAt(p,part,hit,InteractionHand.MAIN_HAND);
+            progress=1;
+            return;
+        }
+        if (!(p.containerMenu instanceof TruckMenu menu) || menu.mode!=TruckMenu.CARGO) return;
+        if (progress>=1 && progress<=3 && menu.page.get()==progress-1 && menu.used.get()==162) {
+            for (int i=0;i<54;i++) check(ItemStack.matches(menu.getSlot(i).getItem(),TruckTests.crate(54*(progress-1)+i)),
+                "return cargo page="+progress+" slot="+i);
+            if (progress<3) mc.gameMode.handleInventoryButtonClick(menu.containerId,progress);
+            else mc.gameMode.handleInventoryMouseClick(menu.containerId,53,0,ClickType.QUICK_MOVE,p);
+            progress++;
+        } else if (progress==4 && menu.used.get()==161) {
+            int slot=p.getInventory().findSlotMatchingItem(TruckTests.crate(161));
+            check(slot>=0 && !menu.getSlot(53).hasItem(),"return quick unload");
+            if (slot<0) { close(mc); return; }
+            mc.gameMode.handleInventoryMouseClick(menu.containerId,54+(slot+27)%36,0,ClickType.QUICK_MOVE,p);
+            progress=5;
+        } else if (progress==5 && menu.used.get()==162) {
+            check(ItemStack.matches(menu.getSlot(53).getItem(),TruckTests.crate(161))
+                && p.getInventory().findSlotMatchingItem(TruckTests.crate(161))<0,"return quick reload");
+            log((errors==0?"PASS":"FAIL")+" rejoin 162 crates");
+            // Disconnect with the cargo menu still open, so the server must release the loading lock.
+            close(mc);
         }
     }
     private static void solo(Minecraft mc) {

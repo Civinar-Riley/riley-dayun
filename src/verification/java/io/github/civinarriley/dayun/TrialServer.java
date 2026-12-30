@@ -4,8 +4,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -27,6 +29,9 @@ public final class TrialServer {
     private static Truck t;
     private static ServerPlayer driver,guest;
     private static boolean road;
+    private static ChunkPos initialRearChunk;
+    private static boolean crossedChunk, sawTake;
+    private static int pages;
     private static void log(String message) { System.out.println("DAYUN SERVER "+ticks+" "+message); }
     private static void state(int next) { phase=next; elapsed=0; log("phase="+phase); }
     private static void set(ServerLevel l,int x,int y,int z,net.minecraft.world.level.block.Block block) {
@@ -71,7 +76,7 @@ public final class TrialServer {
         p.teleportTo(p.serverLevel(),d.x,d.y,d.z,left?90:-90,0);
     }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
-        if (mode.equals("save-reopen")) { reopen(event.getServer()); return; }
+        if (mode.equals("save-reopen") || mode.equals("return")) { reopen(event.getServer()); return; }
         if (!mode.equals("duo")) return;
         MinecraftServer server=event.getServer();
         ServerLevel l=server.overworld(); ticks++; elapsed++;
@@ -96,21 +101,43 @@ public final class TrialServer {
             gotoDoor(driver,true); gotoDoor(guest,false); state(2);
         }
         if (phase==2 && t.getPassengers().size()==2 && t.isDriver(driver)) {
+            initialRearChunk=t.getParts()[4].chunkPosition();
             log("seats ok; driver="+driver.getId()+" passenger="+guest.getId()); state(3);
         }
         if (phase==3) {
+            var rear=t.getParts()[4].chunkPosition();
+            if (!crossedChunk && t.speed()>0 && !initialRearChunk.equals(rear)) {
+                crossedChunk=true;
+                log("rear crossed from "+initialRearChunk+" to "+rear);
+            }
             if (elapsed%20==0) log("motion z="+t.getZ()+" bend="+t.body().pose().bend()+" speed="+t.speed()+" rear="+t.getParts()[4].position());
             if (driver.isRemoved()) { disconnectSpeed=t.speed(); log("disconnect speed="+disconnectSpeed); state(4); }
         }
         if (phase==4 && elapsed>=30) {
-            if (disconnectSpeed>2 && t.driver()==null && t.parked() && guest.getVehicle()==t && t.getZ()>-7) log("PASS parked after driver disconnect, passenger retained, z="+t.getZ());
-            else log("FAIL disconnect parked="+t.parked()+" passengers="+t.getPassengers()+" z="+t.getZ());
+            if (crossedChunk && disconnectSpeed>2 && t.driver()==null && t.parked() && guest.getVehicle()==t && t.getZ()>-7) log("PASS parked after driver disconnect, passenger retained, crossed chunk, z="+t.getZ());
+            else log("FAIL disconnect parked="+t.parked()+" passengers="+t.getPassengers()+" crossed="+crossedChunk+" z="+t.getZ());
             state(5);
         }
         if (phase==5 && guest.isRemoved()) {
             if (t.isRemoved() || l.getEntity(t.getUUID())!=t || t.isVehicle() || !t.parked() || !intact(t) || !t.owner(driver))
                 log("FAIL last passenger logout, removal="+t.getRemovalReason()+" range="+t.freight.range()+" load="+t.load()+" occupied="+t.isVehicle());
             else log("PASS truck stayed after passenger logout, 162 crates, owner="+t.owner+" id="+t.getUUID()+" bend="+t.body().pose().bend());
+            l.getGameRules().getRule(GameRules.RULE_SPAWN_CHUNK_RADIUS).set(0,server);
+            state(6);
+        }
+        if (phase==6 && !l.hasChunkAt(t.blockPosition()) && l.getEntity(t.getUUID())==null
+            && t.getRemovalReason()==Entity.RemovalReason.UNLOADED_TO_CHUNK) {
+            log("chunk unloaded "+t.chunkPosition());
+            l.setChunkForced(t.chunkPosition().x,t.chunkPosition().z,true);
+            state(7);
+        }
+        if (phase==7 && l.getEntity(t.getUUID()) instanceof Truck restored) {
+            if (restored!=t && intact(restored) && restored.owner(driver) && restored.parked() && !restored.isVehicle()
+                && !restored.freight.locked() && restored.position().distanceTo(t.position())<.001
+                && Math.abs(t.body().pose().bend()-restored.body().pose().bend())<.001)
+                log("PASS chunk reload 162 crates, id="+restored.getUUID());
+            else log("FAIL chunk reload");
+            l.setChunkForced(t.chunkPosition().x,t.chunkPosition().z,false);
             server.halt(false);
         }
     }
@@ -120,10 +147,20 @@ public final class TrialServer {
         for (int i=0;i<162;i++) if (!ItemStack.matches(truck.freight.cargo.getItem(i),TruckTests.crate(i))) return false;
         return true;
     }
-    /** Run after duo in the same disposable world, with neither player logged in. */
+    private static void finishReopen(MinecraftServer server) {
+        var chunk=t==null ? new ChunkPos(0,0) : t.chunkPosition();
+        server.overworld().setChunkForced(chunk.x,chunk.z,false);
+        server.halt(false);
+    }
+    /** Verify the saved truck before allowing the owner to reconnect. */
     private static void reopen(MinecraftServer server) {
         ServerLevel level=server.overworld();
         if (++ticks==1) level.setChunkForced(0,0,true);
+        if (ticks>2000) {
+            log("FAIL return timeout phase="+phase+" pages="+pages+" take="+sawTake+" locked="+(t!=null && t.freight.locked()));
+            finishReopen(server); return;
+        }
+        if (phase>0) { revisit(server,level); return; }
         if (ticks<40) return;
         var trucks=level.getEntitiesOfClass(Truck.class,new AABB(pad).inflate(42));
         if (trucks.isEmpty() && ticks<240) return;
@@ -131,11 +168,43 @@ public final class TrialServer {
         else {
             Truck truck=trucks.getFirst();
             if (intact(truck) && truck.parked() && truck.speed()==0 && !truck.isVehicle() && !truck.freight.locked()
-                && !truck.state(Truck.RUNNING|Truck.HORN|Truck.OPEN))
+                && !truck.state(Truck.RUNNING|Truck.HORN|Truck.OPEN)) {
                 log("PASS restart 162 crates, 799.75 range, health 67, owner="+truck.owner+" id="+truck.getUUID()+" bend="+truck.body().pose().bend());
-            else log("FAIL restart vehicle state");
+                if (mode.equals("return")) {
+                    t=truck;
+                    // Keep the truck ticking through the door's closing delay after the last player leaves.
+                    var chunk=t.chunkPosition();
+                    if (chunk.x!=0 || chunk.z!=0) {
+                        level.setChunkForced(chunk.x,chunk.z,true);
+                        level.setChunkForced(0,0,false);
+                    }
+                    state(1); return;
+                }
+            } else log("FAIL restart vehicle state");
         }
-        level.setChunkForced(0,0,false);
-        server.halt(false);
+        finishReopen(server);
+    }
+    private static void revisit(MinecraftServer server,ServerLevel level) {
+        if (phase==1) {
+            driver=server.getPlayerList().getPlayerByName("Driver");
+            if (driver==null) return;
+            if (!t.owner(driver) || driver.isPassenger() || !intact(t)) { log("FAIL returning owner"); finishReopen(server); return; }
+            var at=t.body().at(-9.1,0,0,true);
+            driver.teleportTo(level,at.x,at.y,at.z,(float)t.body().pose().trailer(),0);
+            state(2);
+        }
+        if (driver.containerMenu instanceof TruckMenu m && m.mode==TruckMenu.CARGO) {
+            pages|=1<<m.page.get();
+            if (t.load()==161 && t.freight.cargo.getItem(161).isEmpty()
+                && driver.getInventory().findSlotMatchingItem(TruckTests.crate(161))>=0) sawTake=true;
+        }
+        if (driver.isRemoved() && !t.freight.locked()) {
+            if (pages==7 && sawTake && intact(t) && t.parked() && !t.isVehicle() && level.getEntity(t.getUUID())==t
+                && !t.state(Truck.OPEN|Truck.LOCKED|Truck.RUNNING)
+                && driver.getInventory().countItem(Items.SHULKER_BOX)==0)
+                log("PASS owner returned, all pages, unload and reload, door closed");
+            else log("FAIL return cargo, pages="+pages+" take="+sawTake+" load="+t.load());
+            finishReopen(server);
+        }
     }
 }
