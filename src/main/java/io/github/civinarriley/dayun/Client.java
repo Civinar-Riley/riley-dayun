@@ -43,6 +43,7 @@ public final class Client {
         bus.addListener((RegisterKeyMappingsEvent e) -> { e.register(HORN);e.register(LAMP);e.register(ASSIST);e.register(CAMERA); });
         bus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(Dayun.id("dash"),(g,tick) -> dash(g)));
         var game=NeoForge.EVENT_BUS;
+        new TruckAudio(game);
         game.addListener(this::tick);
         game.addListener(this::angles);
         game.addListener(this::distance);

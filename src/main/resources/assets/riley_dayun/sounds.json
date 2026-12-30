@@ -1,0 +1,38 @@
+{
+  "start": {
+    "subtitle": "subtitles.riley_dayun.start",
+    "sounds": [
+      {
+        "name": "riley_dayun:start",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "engine": {
+    "subtitle": "subtitles.riley_dayun.engine",
+    "sounds": [
+      {
+        "name": "riley_dayun:engine",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "brake": {
+    "subtitle": "subtitles.riley_dayun.brake",
+    "sounds": [
+      {
+        "name": "riley_dayun:brake",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "horn": {
+    "subtitle": "subtitles.riley_dayun.horn",
+    "sounds": [
+      {
+        "name": "riley_dayun:horn",
+        "attenuation_distance": 64
+      }
+    ]
+  }
+}

@@ -147,7 +147,7 @@ public class TruckTests {
         h.succeed();
     }
 
-    private static ItemStack crate(int i) {
+    static ItemStack crate(int i) {
         ItemStack stack=new ItemStack(Items.SHULKER_BOX);
         stack.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(
             new ItemStack(Items.DIAMOND,1+i%64),new ItemStack(Items.EMERALD,1+i/64))));
@@ -178,6 +178,22 @@ public class TruckTests {
         var t=new Truck(Dayun.TYPE.get(),h.getLevel()); t.load(n);
         for (int i=0;i<162;i++) h.assertTrue(ItemStack.matches(t.freight.cargo.getItem(i),crate(i)),"shulker mismatch "+i);
         h.assertTrue(!t.freight.locked() && t.parked() && t.load()==162,"visitor leak on reload");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void loneRiderKeepsWorldStorage(GameTestHelper h) {
+        Rig r=rig(h);
+        r.t.freight.cargo.setItem(161,crate(161));
+        h.assertTrue(r.t.countPlayerPassengers()==1 && r.t.shouldBeSaved(),"driver took truck out of world storage");
+        r.p.stopRiding();
+        var guest=h.makeMockPlayer(GameType.SURVIVAL);
+        guest.setPos(r.t.body().at(2.4,-2,0,false));
+        r.t.getParts()[1].interact(guest,MAIN_HAND);
+        h.assertTrue(guest.getVehicle()==r.t && r.t.shouldBeSaved(),"passenger took truck out of world storage");
+        var n=new CompoundTag();
+        h.assertTrue(r.t.save(n),"world save failed");
+        var copy=new Truck(Dayun.TYPE.get(),h.getLevel()); copy.load(n);
+        h.assertTrue(copy.owner(r.p) && copy.driver()==null && !copy.isVehicle() && copy.parked()
+            && ItemStack.matches(copy.freight.cargo.getItem(161),crate(161)),"orphaned seat or lost cargo");
         h.succeed();
     }
     @GameTest(template="pad") public static void quickMoveAndRace(GameTestHelper h) {
@@ -262,6 +278,81 @@ public class TruckTests {
         r.drive(FORWARD,105);
         h.assertTrue(z.isDeadOrDying(),"full-speed zombie survived HP="+z.getHealth());
         h.assertTrue(cow.getHealth()==cow.getMaxHealth() && villager.getHealth()==villager.getMaxHealth(),"protected mob damaged");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void fullLoadStepsAndDeepWater(GameTestHelper h) {
+        Rig r=rig(h);
+        for (int i=0;i<162;i++) r.t.freight.cargo.setItem(i,crate(i));
+        for (int z=15;z<39;z++) r.row(z,1,Blocks.STONE);
+        for (int z=32;z<=35;z++) { r.row(z,2,Blocks.WATER); r.row(z,3,Blocks.WATER); }
+        r.drive(FORWARD,155);
+        h.assertTrue(r.t.getY()==r.pad.getY()+2 && r.travelled()>20.6 && r.travelled()<22.3 && r.t.parked(),
+            "full load step or deep water "+r.travelled());
+        h.assertTrue(r.t.health()==100 && r.t.load()==162,"water stop damaged truck");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void protectedPlayers(GameTestHelper h) {
+        Rig r=rig(h);
+        var server=h.getLevel().getServer();
+        boolean pvp=server.isPvpAllowed(), enabled=Dayun.PLAYER_IMPACT.get();
+        var board=h.getLevel().getScoreboard();
+        var team=board.addPlayerTeam("dayun_trial");
+        team.setAllowFriendlyFire(false);
+        var target=h.makeMockPlayer(GameType.SURVIVAL);
+        target.setPos(r.t.body().at(4,0,0,false));
+        h.assertTrue(h.getLevel().addFreshEntity(target),"missing player target");
+        var old=r.t.body();
+        var next=new Road.Body(old.pose().advance(.5,0),old.y(),0,0);
+        try {
+            for (int i=0;i<5;i++) {
+                server.setPvpAllowed(i!=0);
+                Dayun.PLAYER_IMPACT.set(i!=1);
+                if (i==2) board.addPlayerToTeam(target.getScoreboardName(),team);
+                if (i==3) board.removePlayerFromTeam(target.getScoreboardName());
+                target.getAbilities().invulnerable=i==3;
+                r.t.impact.front(old,next,r.p,i==4?5.99:10);
+                h.assertTrue(target.getHealth()==target.getMaxHealth() && target.getDeltaMovement().lengthSqr()==0,
+                    "protected player hit in case "+i);
+            }
+            r.t.impact.front(old,next,r.p,10);
+            h.assertTrue(target.getMaxHealth()-target.getHealth()==8 && target.getDeltaMovement().z>0,
+                "legal hit damage or direction "+target.getHealth()+" velocity="+target.getDeltaMovement());
+            target.invulnerableTime=0;
+            r.t.impact.front(old,next,r.p,10);
+            h.assertTrue(target.getMaxHealth()-target.getHealth()==8,"repeat contact");
+        } finally {
+            target.discard();
+            server.setPvpAllowed(pvp);
+            Dayun.PLAYER_IMPACT.set(enabled);
+            board.removePlayerTeam(team);
+        }
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void portalAndReverseFuel(GameTestHelper h) {
+        Rig r=rig(h);
+        r.row(20,2,Blocks.NETHER_PORTAL);
+        r.drive(FORWARD,97);
+        double d=r.travelled();
+        h.assertTrue(d>8.7 && d<9.1 && r.t.parked() && r.t.health()==100,"portal entry "+d);
+        double left=r.t.freight.range();
+        r.drive(0,5); r.drive(REVERSE,35); r.drive(PARK,20);
+        h.assertTrue(r.t.parked() && r.travelled()<d-2 && Math.abs(left-r.t.freight.range()-(d-r.travelled()))<.001,
+            "reverse mileage or parking");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void revokedDriver(GameTestHelper h) {
+        Rig r=rig(h); r.p.stopRiding();
+        var guest=h.makeMockPlayer(GameType.SURVIVAL);
+        guest.setPos(r.t.body().at(2.4,2,0,false));
+        r.t.getParts()[0].interact(guest,MAIN_HAND);
+        h.assertTrue(!guest.isPassenger(),"private driver seat");
+        r.t.publicDrive=true;
+        r.t.getParts()[0].interact(guest,MAIN_HAND);
+        for (int i=0;i<60;i++) { r.t.input(guest,FORWARD|HORN); r.t.tick(); }
+        h.assertTrue(r.t.speed()>5 && r.t.state(Truck.HORN),"granted driver seat");
+        r.t.publicDrive=false;
+        for (int i=0;i<30;i++) { r.t.input(guest,FORWARD|HORN); r.t.tick(); }
+        h.assertTrue(r.t.parked() && !guest.isPassenger() && !r.t.state(Truck.HORN|Truck.RUNNING),"revoked driver still moving");
         h.succeed();
     }
     private static ItemStack craft(GameTestHelper h,net.minecraft.world.item.Item... items) {

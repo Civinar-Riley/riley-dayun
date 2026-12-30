@@ -22,6 +22,10 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent;
+import net.minecraft.client.resources.sounds.TickableSoundInstance;
+import java.util.concurrent.ConcurrentHashMap;
 
 @EventBusSubscriber(modid=Dayun.ID,value=Dist.CLIENT)
 public final class TrialClient {
@@ -29,6 +33,24 @@ public final class TrialClient {
     private static int ticks,progress,seated,parked;
     private static long since;
     private static boolean done;
+    private static boolean hideCargo;
+    private static int settle, errors;
+    private static final ConcurrentHashMap<String,Integer> sounds=new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String,TickableSoundInstance> loops=new ConcurrentHashMap<>();
+    @SubscribeEvent public static void channel(PlaySoundSourceEvent event) {
+        var sound=event.getSound();
+        if (mode.equals("off") || !Dayun.ID.equals(sound.getLocation().getNamespace())) return;
+        String name=sound.getLocation().getPath();
+        sounds.merge(name,1,Integer::sum);
+        if (sound.isLooping() && sound instanceof TickableSoundInstance loop) loops.put(name,loop);
+        log("audio "+name+" looping="+sound.isLooping());
+    }
+    @SubscribeEvent public static void cargoView(ScreenEvent.Render.Pre event) {
+        if (hideCargo && event.getScreen() instanceof TruckScreen) event.setCanceled(true);
+    }
+    private static void check(boolean ok,String message) {
+        if (!ok) { errors++; log("FAIL "+message); }
+    }
     static void log(String s) { System.out.println("DAYUN CLIENT "+ticks+" "+s); }
     static void shot(Minecraft mc,String name) {
         Screenshot.grab(mc.gameDirectory,name+".png",mc.getMainRenderTarget(),c -> log("captured "+name));
@@ -78,6 +100,7 @@ public final class TrialClient {
             if (pilot) {
                 mc.options.keyUp.setDown(seated>=32);
                 mc.options.keyRight.setDown(seated>=48 && seated<56);
+                Client.HORN.setDown(seated>=40 && seated<69);
                 if (seated==28) shot(mc,"seats");
                 if (seated==78) { shot(mc,"driving"); mc.options.setCameraType(CameraType.FIRST_PERSON); }
                 if (seated==97) shot(mc,"cockpit");
@@ -88,7 +111,12 @@ public final class TrialClient {
                 if (seated==65) shot(mc,"guest");
             }
         } else if (!pilot && progress==2 && t.state(Truck.PARKED) && t.getPassengers().size()==1) {
-            if (++parked==50) { log("observed stop, driver="+t.isDriver(p)+" rear="+t.getParts()[4].position()); close(mc); }
+            if (++parked==50) {
+                check(!t.isDriver(p) && !t.state(Truck.RUNNING),"guest took over");
+                check(sounds.getOrDefault("horn",0)==1 && sounds.containsKey("engine"),"guest sounds "+sounds);
+                check(loops.values().stream().allMatch(TickableSoundInstance::isStopped),"audio left playing");
+                log("observed stop, driver="+t.isDriver(p)+" rear="+t.getParts()[4].position()+" audio="+sounds); close(mc);
+            }
         }
     }
     private static void solo(Minecraft mc) {
@@ -104,7 +132,7 @@ public final class TrialClient {
         if (p==null || server==null || mc.level==null || mc.getOverlay()!=null) return;
         if (progress==1 && mc.screen==null) {
             progress=2;
-            mc.options.fov().set(52); mc.options.hideGui=true; mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.options.fov().set(39); mc.options.hideGui=true; mc.options.setCameraType(CameraType.FIRST_PERSON);
             server.execute(() -> {
                 var l=server.overworld();
                 var host=server.getPlayerList().getPlayers().getFirst();
@@ -138,22 +166,41 @@ public final class TrialClient {
                     net.minecraft.world.item.Items.EMERALD,net.minecraft.world.item.Items.AMETHYST_SHARD,net.minecraft.world.item.Items.LAPIS_LAZULI,net.minecraft.world.item.Items.COPPER_INGOT};
                 for (int i=0;i<81;i++) real.freight.cargo.setItem(i,new net.minecraft.world.item.ItemStack(fill[i/3%9],64));
             });
-            camera(mc,t,7.9,4.34,5.06,-1.81,1.67);
+            camera(mc,t,7.4,3.75,6.25,-.38,1.57);
+        }
+        if (seated==84 || seated==118 || seated==153 || seated==337) {
+            if ((!mc.levelRenderer.isSectionCompiled(t.blockPosition()) || !mc.levelRenderer.isSectionCompiled(TrialServer.pad)
+                || !mc.levelRenderer.isSectionCompiled(TrialServer.pad.offset(0,0,32))) && ++settle<100) {
+                seated--;
+                return;
+            }
+            log("scene settled after "+settle+" ticks, sections="+mc.levelRenderer.countRenderedSections());
+            settle=0;
         }
         if (seated==85) shot(mc,"front");
-        if (seated==92) camera(mc,t,9.13,2.52,-2.9,-1.8,1.80);
+        if (seated==92) { mc.options.fov().set(42); camera(mc,t,10.7,2.48,-1.75,-1.75,1.83); }
         if (seated==119) shot(mc,"side");
-        if (seated==126) camera(mc,t,-6.08,3.46,-10.57,-2.63,1.6);
+        if (seated==126) { mc.options.fov().set(45); camera(mc,t,-6.08,3.46,-10.57,-3.52,1.6); }
         if (seated==154) shot(mc,"rear");
-        if (seated==161) camera(mc,t,0,2.1,-10.06,-6.99,1.94);
+        if (seated==161) { mc.options.fov().set(60); camera(mc,t,0,2.38,-10.85,-6.99,1.94); }
         if (seated==177) click(mc,t,4);
+        if (seated==181) hideCargo=true;
+        if (seated==196) {
+            check(t.load()==81 && Tail.segments(t.load())==2 && t.door>.98f,"loaded open doors");
+            shot(mc,"loading");
+        }
+        if (seated==198) hideCargo=false;
         if (seated==201) {
             if (p.containerMenu instanceof TruckMenu menu) {
+                check(menu.mode==TruckMenu.CARGO && menu.used.get()==81 && menu.page.get()==0,"first page");
                 log("cargo first page "+menu.used.get()+" items, door="+t.door);
                 mc.gameMode.handleInventoryButtonClick(menu.containerId,1);
-            } else log("FAIL cargo menu");
+            } else check(false,"cargo menu");
         }
         if (seated==214 && p.containerMenu instanceof TruckMenu menu) {
+            int used=0;
+            for (int i=0;i<54;i++) if (menu.getSlot(i).hasItem()) used++;
+            check(menu.page.get()==1 && used==27,"second page count="+used);
             log("page="+menu.page.get()+" first="+menu.getSlot(0).getItem()+" last="+menu.getSlot(53).getItem());
             shot(mc,"cargo");
         }
@@ -162,25 +209,67 @@ public final class TrialClient {
             camera(mc,t,2.47,1.91,1.03,1.02,.78);
         }
         if (seated==237) click(mc,t,2);
-        if (seated==252) { log("fuel screen="+mc.screen); shot(mc,"fuel"); }
+        if (seated==252) {
+            check(mc.screen instanceof TruckScreen && p.containerMenu instanceof TruckMenu menu && menu.mode==TruckMenu.TANK
+                && menu.range.get()==3200 && !t.state(Truck.OPEN),"fuel menu or cargo still open");
+            shot(mc,"fuel");
+        }
         if (seated==257) { if (mc.screen!=null) p.closeContainer(); camera(mc,t,2.67,1.7,2.48,2.48,1.66); }
         if (seated==280) {
             mc.options.fov().set(70); mc.options.hideGui=false;
             click(mc,t,0);
         }
-        if (seated==305) { log("mounted="+t.isDriver(p)); mc.options.setCameraType(CameraType.FIRST_PERSON); p.setXRot(10); }
+        if (seated==305) { check(t.isDriver(p),"driver seat"); mc.options.setCameraType(CameraType.FIRST_PERSON); p.setXRot(10); }
         if (seated==330) { mc.options.hideGui=true; }
         if (seated==338) shot(mc,"interior");
         if (seated==345) { mc.options.setCameraType(CameraType.THIRD_PERSON_BACK); mc.options.keyUp.setDown(true); }
+        if (seated==354) { Client.HORN.setDown(true); Client.LAMP.setDown(true); }
+        if (seated==360) Client.LAMP.setDown(false);
+        if (seated==375) {
+            check(t.state(Truck.HORN) && t.state(Truck.LIGHTS) && t.state(Truck.RUNNING),"horn or lights off");
+            Client.HORN.setDown(false);
+        }
         if (seated==376) mc.options.keyRight.setDown(true);
         if (seated==387) mc.options.keyRight.setDown(false);
-        if (seated==397) shot(mc,"drive");
+        if (seated==397) {
+            check(!t.state(Truck.HORN) && sounds.getOrDefault("horn",0)==1 && loops.containsKey("horn") && loops.get("horn").isStopped(),"horn retriggered or stuck");
+            shot(mc,"drive");
+        }
         if (seated==405) { mc.options.keyUp.setDown(false); mc.options.keyDown.setDown(true); }
         if (seated==439) mc.options.keyDown.setDown(false);
         if (seated==444) { mc.options.keyDown.setDown(true); mc.options.hideGui=false; }
-        if (seated==476) { log("reverse="+t.speed()+" fps="+mc.getFps()); shot(mc,"reverse"); }
+        if (seated==476) { check(t.speed()<0,"reverse"); log("reverse="+t.speed()+" fps="+mc.getFps()); shot(mc,"reverse"); }
         if (seated==485) { mc.options.keyDown.setDown(false); mc.options.keyJump.setDown(true); }
-        if (seated==510) { log("solo end "+t.position()); close(mc); }
+        if (seated==510) {
+            check(t.state(Truck.PARKED) && !t.state(Truck.RUNNING),"parking brake");
+            check(sounds.getOrDefault("engine",0)==1 && sounds.getOrDefault("start",0)==1 && sounds.containsKey("brake"),"audio "+sounds);
+            check(loops.values().stream().allMatch(TickableSoundInstance::isStopped),"loop survived parking");
+            mc.options.keyJump.setDown(false);
+            mc.options.keyShift.setDown(true);
+        }
+        if (seated==522) {
+            mc.options.keyShift.setDown(false);
+            check(!p.isPassenger() && mc.options.getCameraType()==CameraType.FIRST_PERSON,"dismount and camera restore");
+            mc.options.hideGui=true; mc.options.fov().set(36);
+            camera(mc,t,-6.2,3.24,8.76,-.28,1.43);
+            server.execute(() -> server.overworld().setDayTime(13250));
+        }
+        if (seated==599) { check(t.state(Truck.LIGHTS),"headlights lost"); shot(mc,"dusk"); }
+        if (seated==610) {
+            server.execute(() -> server.overworld().setDayTime(3400));
+            mc.options.fov().set(64); camera(mc,t,2.5,1.82,2.5,2.5,1.7);
+        }
+        if (seated==630) mc.options.keyShift.setDown(true);
+        if (seated==639) click(mc,t,0);
+        if (seated==655) {
+            check(mc.screen instanceof TruckScreen && p.containerMenu instanceof TruckMenu menu && menu.mode==TruckMenu.MANAGE,"owner menu");
+            shot(mc,"manage");
+        }
+        if (seated==665) {
+            mc.options.keyShift.setDown(false);
+            if (mc.screen!=null) p.closeContainer();
+            log((errors==0?"PASS":"FAIL")+" solo "+t.position()+" audio="+sounds); close(mc);
+        }
     }
     static void camera(Minecraft mc,Truck t,double x,double y,double z,double aimZ,double aimY) {
         var server=mc.getSingleplayerServer();
@@ -196,6 +285,10 @@ public final class TrialClient {
     }
     static void click(Minecraft mc,Truck t,int i) {
         var part=t.getParts()[i];
-        log("interact "+part.zone+" "+mc.gameMode.interactAt(mc.player,part,new EntityHitResult(part,part.getBoundingBox().getCenter()),InteractionHand.MAIN_HAND));
+        if (!(mc.hitResult instanceof EntityHitResult hit) || hit.getEntity()!=part) {
+            check(false,"crosshair expected "+part.zone+", got "+mc.hitResult);
+            return;
+        }
+        log("interact "+part.zone+" "+mc.gameMode.interactAt(mc.player,part,hit,InteractionHand.MAIN_HAND));
     }
 }
