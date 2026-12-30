@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "material": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "riley_dayun:axle"
+          }
+        ]
+      }
+    },
+    "known": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "riley_dayun:truck"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "material",
+      "known"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "riley_dayun:truck"
+    ]
+  }
+}

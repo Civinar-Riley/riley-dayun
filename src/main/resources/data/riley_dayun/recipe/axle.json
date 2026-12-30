@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "tag": "minecraft:coals"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "pattern": [
+    "CIC",
+    "III",
+    "CIC"
+  ],
+  "result": {
+    "id": "riley_dayun:axle",
+    "count": 1
+  }
+}

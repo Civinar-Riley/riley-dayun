@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="riley_dayun"
+version="${version}"
+displayName="莱利的大运 | Riley's Dayun"
+authors="Civinar-Riley"
+displayURL="https://github.com/Civinar-Riley/riley-dayun"
+description='''A white five-axle articulated truck for two, with three pages of cargo. 双座五轴半挂重卡。'''
+
+[[dependencies.riley_dayun]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.riley_dayun]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"

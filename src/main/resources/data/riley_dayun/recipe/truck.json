@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "A": {
+      "item": "riley_dayun:axle"
+    },
+    "H": {
+      "item": "riley_dayun:cab"
+    },
+    "T": {
+      "item": "riley_dayun:trailer"
+    }
+  },
+  "pattern": [
+    "HIT",
+    "AIA",
+    "AAA"
+  ],
+  "result": {
+    "id": "riley_dayun:truck",
+    "count": 1
+  }
+}

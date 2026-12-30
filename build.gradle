@@ -1,0 +1,58 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+group = 'io.github.civinarriley'
+version = mod_version
+base.archivesName = 'riley-dayun-1.21.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+def verification = providers.gradleProperty('verification').isPresent()
+if (verification) {
+    sourceSets.main.java.srcDir 'src/verification/java'
+    sourceSets.main.resources.srcDir 'src/verification/resources'
+}
+neoForge {
+    version = neo_version
+    runs {
+        client {
+            client()
+            gameDirectory = file('runClient')
+            if (verification) {
+                systemProperty 'dayun.capture', providers.gradleProperty('capture').getOrElse('off')
+                if (project.hasProperty('join')) programArguments.addAll '--quickPlayMultiplayer', project.property('join')
+            }
+        }
+        server {
+            server()
+            gameDirectory = file('runServer')
+            programArgument '--nogui'
+            if (verification) systemProperty 'dayun.verify', providers.gradleProperty('scenario').getOrElse('off')
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('runTests')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'riley_dayun'
+        }
+    }
+    mods {
+        riley_dayun { sourceSet sourceSets.main }
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') { expand(version: project.version) }
+}
+jar {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    if (verification) archiveClassifier = 'verification'
+}
+tasks.register('driveTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.civinarriley.dayun.DriveTest'
+}
+check.dependsOn driveTest

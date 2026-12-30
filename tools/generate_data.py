@@ -1,0 +1,35 @@
+"""Rebuild crafting data and the verification-only concrete test pad. Python 3, standard library."""
+from pathlib import Path
+import json,struct,gzip
+ROOT=Path(__file__).resolve().parents[1]
+DATA=ROOT/'src/main/resources/data/riley_dayun'
+
+def write(file,data):
+    file.parent.mkdir(parents=True,exist_ok=True)
+    file.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+
+parts={'C':'#minecraft:coals','I':'minecraft:iron_ingot','B':'minecraft:iron_block','W':'minecraft:white_wool',
+       'G':'minecraft:glass','R':'minecraft:redstone','F':'minecraft:furnace','S':'minecraft:chest',
+       'A':'riley_dayun:axle','H':'riley_dayun:cab','T':'riley_dayun:trailer'}
+for name,pattern,unlock in [('axle',['CIC','III','CIC'],'I'),('cab',['WWW','GRG','BFB'],'I'),
+                            ('trailer',['WWW','SSS','BIB'],'I'),('truck',['HIT','AIA','AAA'],'A')]:
+    recipe_id='riley_dayun:'+name
+    keys={k:({'tag':v[1:]} if v.startswith('#') else {'item':v}) for k,v in parts.items() if k in ''.join(pattern)}
+    write(DATA/'recipe'/f'{name}.json',{'type':'minecraft:crafting_shaped','category':'equipment','key':keys,
+        'pattern':pattern,'result':{'id':recipe_id,'count':1}})
+    write(DATA/'advancement/recipes'/f'{name}.json',{'parent':'minecraft:recipes/root','criteria':{
+        'material':{'trigger':'minecraft:inventory_changed','conditions':{'items':[{'items':parts[unlock]}]}},
+        'known':{'trigger':'minecraft:recipe_unlocked','conditions':{'recipe':recipe_id}}},
+        'requirements':[['material','known']],'rewards':{'recipes':[recipe_id]}})
+
+
+def i(n): return struct.pack('>i',n)
+def string(s): return struct.pack('>H',len(s))+s.encode()
+def tag(t,n,p): return bytes([t])+string(n)+p
+def xyz(name,x,y,z): return tag(9,name,b'\x03'+i(3)+i(x)+i(y)+i(z))
+def compounds(name,values): return tag(9,name,b'\x0a'+i(len(values))+b''.join(b+b'\0' for b in values))
+file=ROOT/'src/verification/resources/data/riley_dayun/structure/pad.nbt'
+file.parent.mkdir(parents=True,exist_ok=True)
+blocks=[xyz('pos',x,0,z)+tag(3,'state',i(0)) for z in range(48) for x in range(29)]
+data=tag(10,'',tag(3,'DataVersion',i(3955))+xyz('size',29,9,48)+compounds('palette',[tag(8,'Name',string('minecraft:stone'))])+compounds('blocks',blocks)+compounds('entities',[])+b'\0')
+file.write_bytes(gzip.compress(data,mtime=0))
