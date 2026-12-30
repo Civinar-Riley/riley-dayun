@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -19,6 +20,8 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
@@ -42,7 +45,7 @@ public final class TrialClient {
     private static boolean done;
     private static boolean hideCargo;
     private static InputConstants.Key lampKey;
-    private static int settle, errors;
+    private static int settle, errors, viewTicks;
     private static final ConcurrentHashMap<String,Integer> sounds=new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String,TickableSoundInstance> loops=new ConcurrentHashMap<>();
     @SubscribeEvent public static void channel(PlaySoundSourceEvent event) {
@@ -267,6 +270,11 @@ public final class TrialClient {
             mc.options.fov().set(70); mc.options.hideGui=false;
             click(mc,t,0);
         }
+        if (seated==300 && viewTicks<180) {
+            cameraTrial(mc,t,viewTicks++);
+            seated--;
+            return;
+        }
         if (seated==305) { check(t.isDriver(p),"driver seat"); mc.options.setCameraType(CameraType.FIRST_PERSON); p.setXRot(10); }
         // Simulate a complete tap before the next tick, including the shared vanilla binding.
         if (seated==307 || seated==318) {
@@ -316,7 +324,7 @@ public final class TrialClient {
         }
         if (seated==510) {
             check(t.state(Truck.PARKED) && !t.state(Truck.RUNNING),"parking brake");
-            check(sounds.getOrDefault("engine",0)==1 && sounds.getOrDefault("start",0)==1 && sounds.containsKey("brake"),"audio "+sounds);
+            check(sounds.getOrDefault("engine",0)==2 && sounds.getOrDefault("start",0)==2 && sounds.containsKey("brake"),"audio "+sounds);
             check(loops.values().stream().allMatch(TickableSoundInstance::isStopped),"loop survived parking");
             mc.options.keyJump.setDown(false);
             mc.options.keyShift.setDown(true);
@@ -347,6 +355,48 @@ public final class TrialClient {
         if (seated==676) {
             check(mc.screen instanceof AdvancementsScreen,"advancements blocked outside the cab");
             log((errors==0?"PASS":"FAIL")+" solo "+t.position()+" audio="+sounds); close(mc);
+        }
+    }
+    private static void cameraTrial(Minecraft mc,Truck t,int tick) {
+        int stage=tick/30, frame=tick%30;
+        if (frame==0) {
+            mc.options.hideGui=true;
+            mc.options.keyDown.setDown(stage==4);
+            mc.options.keyJump.setDown(stage==5);
+            if (stage!=0 && stage!=4) mc.getSingleplayerServer().execute(() -> {
+                var l=mc.getSingleplayerServer().overworld(); int y=TrialServer.Y;
+                for (int z=-30;z<=-3;z++) {
+                    for (int x:new int[]{-2,2}) for (int dy=0;dy<4;dy++) {
+                        boolean wall=stage==3 || (stage==2 && x==2);
+                        l.setBlock(new BlockPos(x,y+dy,z),(wall?Blocks.STONE:Blocks.AIR).defaultBlockState(),2);
+                    }
+                    for (int x=-4;x<=4;x++) {
+                        var roof=stage==1 ? Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT,true)
+                            : stage==3 && Math.abs(x)<=2 ? (x==0 && z%5==0?Blocks.SEA_LANTERN:Blocks.STONE).defaultBlockState()
+                            : Blocks.AIR.defaultBlockState();
+                        l.setBlock(new BlockPos(x,y+4,z),roof,2);
+                    }
+                }
+            });
+        }
+        if (frame==26) {
+            var camera=mc.gameRenderer.getMainCamera();
+            var eye=mc.player.getEyePosition(camera.getPartialTickTime());
+            double distance=camera.getPosition().distanceTo(eye);
+            String name=new String[]{"open-road","canopy","sidewall","tunnel","tunnel-reverse","clear-again"}[stage];
+            boolean ok=switch (stage) {
+                case 1,3 -> distance<.1 && Math.abs(camera.getYRot())<1;
+                case 2 -> distance>12 && camera.getYRot()<-10;
+                case 4 -> t.speed()<0 && distance>11 && camera.getXRot()<6;
+                default -> distance>12 && camera.getYRot()>10 && t.state(Truck.PARKED);
+            };
+            check(ok && mc.options.getCameraType()==CameraType.THIRD_PERSON_BACK,"camera "+name+" distance="+distance);
+            log("camera "+name+" distance="+distance+" yaw="+camera.getYRot()+" pitch="+camera.getXRot());
+            if (stage>=1 && stage<=4) shot(mc,name);
+        }
+        if (tick==179) {
+            mc.options.keyJump.setDown(false);
+            check(loops.values().stream().allMatch(TickableSoundInstance::isStopped),"reverse audio after parking");
         }
     }
     static void camera(Minecraft mc,Truck t,double x,double y,double z,double aimZ,double aimY) {

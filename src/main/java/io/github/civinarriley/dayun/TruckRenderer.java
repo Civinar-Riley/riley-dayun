@@ -24,8 +24,12 @@ final class TruckRenderer extends EntityRenderer<Truck> {
         ps.mulPose(Axis.YP.rotationDegrees(-turn));
         ps.mulPose(Axis.XP.rotation((float)-Math.atan(Mth.lerp(dt,t.oldCab,t.cabVisual))));
         TruckModel.cab(m,t,roll);
-        if (!(net.minecraft.client.Minecraft.getInstance().options.getCameraType().isFirstPerson()
-            && net.minecraft.client.Minecraft.getInstance().player.getVehicle()==t)) {
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        // The automatic follow camera can also be at eye level while F5 remains in third person.
+        boolean inside=mc.player!=null && mc.player.getVehicle()==t && mc.getCameraEntity()==mc.player
+            && (mc.options.getCameraType().isFirstPerson()
+                || mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(mc.player.getEyePosition(dt))<.01);
+        if (!inside) {
             Mesh glass=new Mesh(ps,buffers.getBuffer(RenderType.entityTranslucent(ATLAS)),light);
             glass.alpha=160;
             TruckModel.glass(glass);

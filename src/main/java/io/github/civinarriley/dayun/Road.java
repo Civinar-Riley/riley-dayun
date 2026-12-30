@@ -24,6 +24,11 @@ final class Road {
     enum Obstacle { CLEAR, WALL, GROUND, WATER, CHUNK, ENTITY, BORDER, ANGLE, PORTAL }
     record Body(Drive.Pose pose, double y, double cabSlope, double boxSlope) {
         double floor(double s, boolean rear) { return y + s * (rear ? boxSlope : cabSlope); }
+        // Only interpolate ground height between axles. Extending the pitch past the hitch
+        // or out under an overhang turns the lip of a one-block dip into a taller obstacle.
+        double groundHeight(double s, boolean rear) {
+            return floor(rear ? clamp(s,-Drive.DRAWBAR,0) : clamp(s,0,2.7),rear);
+        }
         Vec3 at(double s, double left, double height, boolean rear) {
             return new Vec3(pose.xAt(s, left, rear), floor(s, rear) + height, pose.zAt(s, left, rear));
         }
@@ -203,6 +208,7 @@ final class Road {
                 Column col = column(x,z);
                 double at=clamp(s.forward(x+.5,z+.5),s.lo,s.hi);
                 double y = s.body.floor(at,s.rear);
+                double stepTop = flat ? y : s.body.groundHeight(at,s.rear) + 1;
                 if (col.error != Obstacle.CLEAR) return fail(col.error,x,y,z);
                 boolean supported = false;
                 for (Shape shape : col.solids) {
@@ -210,7 +216,7 @@ final class Road {
                     if (a.minY >= y + HEIGHT - EPS || a.maxY < y - 1 - EPS) continue;
                     double mx=(a.minX+a.maxX)/2, mz=(a.minZ+a.maxZ)/2;
                     if (!s.overlaps(mx,mz,a.getXsize()/2,a.getZsize()/2,0)) continue;
-                    if (a.maxY <= y + (flat ? EPS : 1 + EPS)) {
+                    if (a.maxY <= stepTop + EPS) {
                         if (!flat || abs(a.maxY-y)<EPS) supported = true;
                         continue;
                     }
@@ -224,9 +230,7 @@ final class Road {
         // Sample the whole wheel tracks, not just three isolated points across a ditch.
         if (!flat) for (int i=0; i<=(s.rear ? 14 : 7); i++) {
             double f=s.rear ? -i*.49 : i*.49;
-            // Overhangs follow the body pitch, but ground beyond the outer axle need not keep rising.
-            double contact=s.rear ? max(f,-Drive.DRAWBAR) : min(f,2.7);
-            axle(s.body.pose,f,s.rear,s.body.floor(contact,s.rear));
+            axle(s.body.pose,f,s.rear,s.body.groundHeight(f,s.rear));
             if (problem != Obstacle.CLEAR) return false;
         }
         return true;

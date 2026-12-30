@@ -5,6 +5,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -20,7 +22,9 @@ import java.util.List;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -29,6 +33,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -173,7 +178,8 @@ public class TruckTests {
         r.drive(FORWARD,70);
         h.assertTrue(r.travelled()<3.01 && r.t.parked(),"3 high lintel");
         r.row(14,4,Blocks.AIR);
-        for (int y=1;y<=4;y++) h.getLevel().setBlock(r.pad.offset(-1,y,15),Blocks.STONE.defaultBlockState(),2);
+        for (int x:new int[]{-1,2}) for (int y=1;y<=4;y++)
+            h.getLevel().setBlock(r.pad.offset(x,y,15),Blocks.STONE.defaultBlockState(),2);
         r.drive(0,1); r.drive(FORWARD,50);
         h.assertTrue(r.travelled()<4 && r.t.parked(),"narrow gate");
         h.succeed();
@@ -226,16 +232,18 @@ public class TruckTests {
             && level.getBlockState(leaves).is(Blocks.OAK_LEAVES),"missing vegetation before trip");
         for (int z=16;z<=27;z++) r.row(z,1,Blocks.STONE);
         for (int z=20;z<=23;z++) r.row(z,2,Blocks.STONE);
+        for (int z=31;z<=34;z++) { r.row(z,-1,Blocks.STONE); r.row(z,0,Blocks.AIR); }
         r.row(40,1,Blocks.STONE); r.row(40,2,Blocks.STONE);
-        boolean crest=false, ascent=false, descent=false;
+        boolean crest=false, ascent=false, descent=false, dip=false;
         for (int tick=0;tick<180;tick++) {
             r.drive(FORWARD,1);
             var at=r.t.body();
             ascent|=at.cabSlope()>0 && at.boxSlope()==0;
             crest|=r.t.getY()==r.pad.getY()+3;
+            dip|=r.t.getY()==r.pad.getY();
             descent|=at.boxSlope()<0;
         }
-        h.assertTrue(ascent && crest && descent && r.t.getY()==r.pad.getY()+1 && r.travelled()>28.6
+        h.assertTrue(ascent && crest && descent && dip && r.t.getY()==r.pad.getY()+1 && r.travelled()>28.6
             && r.travelled()<29 && r.t.parked(),"hill profile "+r.travelled()+" y="+r.t.getY()+" full="+full);
         r.drive(0,2); r.drive(REVERSE,215); r.drive(PARK,18);
         h.assertTrue(r.travelled()>=0 && r.travelled()<6 && r.t.getY()==r.pad.getY()+1 && r.t.parked(),
@@ -450,6 +458,83 @@ public class TruckTests {
         h.assertTrue(fresh.health()==100 && r.p.getMainHandItem().getCount()==2,"repair count");
         h.succeed();
     }
+    @GameTest(template="pad",timeoutTicks=250) public static void packedTruckAcrossDimensions(GameTestHelper h) {
+        Rig r=rig(h); r.p.stopRiding();
+        r.t.setHealth(43); r.t.freight.travel(.375,r.p);
+        r.t.freight.pack(r.p);
+        h.assertTrue(r.t.isRemoved(),"failed to pack in overworld");
+        var server=h.getLevel().getServer();
+        var destinations=List.of(server.getLevel(Level.NETHER),server.getLevel(Level.END));
+        var base=new BlockPos(8,200,2);
+        var chunk=new ChunkPos(base);
+        for (var level:destinations) {
+            level.getChunkSource().addRegionTicket(TicketType.PORTAL,chunk,2,base);
+            // GameTest ticks can outrun generation of the neighbors needed for entity ticking.
+            for (int x=-2;x<=2;x++) for (int z=-2;z<=2;z++) level.getChunk(chunk.x+x,chunk.z+z);
+        }
+        h.startSequence().thenWaitUntil(() -> {
+            for (var level:destinations) h.assertTrue(level.isPositionEntityTicking(base) && level.areEntitiesLoaded(chunk.toLong()),
+                "waiting for destination "+level.dimension().location());
+        }).thenExecute(() -> {
+            try {
+                ItemStack packed=r.p.getInventory().removeItemNoUpdate(0);
+                for (var level:destinations) packed=placeAndPack(h,level,base,r.p,packed);
+            } finally {
+                for (var level:destinations) level.getChunkSource().removeRegionTicket(TicketType.PORTAL,chunk,2,base);
+            }
+        }).thenSucceed();
+    }
+    private static ItemStack placeAndPack(GameTestHelper h,ServerLevel level,BlockPos base,Player player,ItemStack packed) {
+        var dimension=level.dimension();
+        var floor=BlockPos.betweenClosed(base.offset(-1,0,0),base.offset(1,0,11));
+        for (var pos:floor) h.assertTrue(level.isEmptyBlock(pos),"occupied test platform "+pos);
+        var owner=new FakePlayer(level,player.getGameProfile());
+        owner.moveTo(Vec3.atBottomCenterOf(base.above()).add(0,0,-2),0,0);
+        owner.setItemInHand(MAIN_HAND,packed);
+        Truck placed=null;
+        try {
+            for (var pos:floor) level.setBlock(pos,Blocks.STONE.defaultBlockState(),2);
+            h.assertTrue(packed.is(Dayun.TRUCK.get()) && place(owner,base) && owner.getMainHandItem().isEmpty(),
+                "failed to place packed truck in "+dimension.location());
+            var found=level.getEntitiesOfClass(Truck.class,new AABB(base).inflate(12));
+            h.assertTrue(found.size()==1,"truck count in "+dimension.location()+" = "+found.size());
+            placed=found.getFirst();
+            h.assertTrue(placed.owner(owner) && placed.health()==43 && placed.parked() && placed.load()==0
+                && placed.freight.fuel.getItem(0).getCount()==2 && Math.abs(placed.freight.range()-599.625)<.00001,
+                "state lost in "+dimension.location());
+            owner.setPos(placed.body().at(2.4,2,0,false));
+            placed.freight.pack(owner);
+            h.assertTrue(placed.isRemoved() && owner.getInventory().countItem(Dayun.TRUCK.get())==1,"repack failed");
+            return owner.getInventory().removeItemNoUpdate(0);
+        } finally {
+            if (placed!=null && !placed.isRemoved()) placed.discard();
+            for (var pos:floor) level.setBlock(pos,Blocks.AIR.defaultBlockState(),2);
+        }
+    }
+    @GameTest(template="pad") public static void rescueNeedsSafeGround(GameTestHelper h) {
+        Rig r=rig(h);
+        r.t.freight.pack(r.p);
+        h.assertTrue(!r.t.isRemoved(),"packed while occupied");
+        r.p.stopRiding();
+        var menu=view(r,r.p,TruckMenu.CARGO);
+        r.t.freight.pack(r.p);
+        h.assertTrue(!r.t.isRemoved(),"packed while loading");
+        menu.removed(r.p); r.drive(0,12);
+        var origin=r.t.position(); double range=r.t.freight.range();
+        for (int i=0;i<162;i++) r.t.freight.cargo.setItem(i,crate(i));
+        r.t.freight.pack(r.p);
+        h.assertTrue(!r.t.isRemoved(),"packed a full truck");
+        for (int z=0;z<=13;z++) { r.row(z,0,Blocks.AIR); r.row(z,-1,Blocks.AIR); }
+        Recovery.attempt(r.t,r.p);
+        h.assertTrue(r.t.recoveryDelay==0 && origin.equals(r.t.position()) && h.getLevel().getEntity(r.t.getUUID())==r.t,
+            "unsafe recovery moved or removed truck");
+        for (int z=0;z<=13;z++) r.row(z,0,Blocks.STONE);
+        Recovery.attempt(r.t,r.p);
+        h.assertTrue(r.t.recoveryDelay==600 && origin.distanceTo(r.t.position())==1 && r.t.freight.range()==range
+            && r.p.getInventory().isEmpty() && r.t.load()==162,"loaded short recovery");
+        for (int i=0;i<162;i++) h.assertTrue(ItemStack.matches(r.t.freight.cargo.getItem(i),crate(i)),"recovery slot "+i);
+        h.succeed();
+    }
     @GameTest(template="pad") public static void fullTruckAndRescue(GameTestHelper h) {
         Rig r=rig(h);
         for (int i=0;i<162;i++) r.t.freight.cargo.setItem(i,crate(i));
@@ -495,9 +580,43 @@ public class TruckTests {
         z.setPos(r.t.body().at(29,0,0,false)); h.getLevel().addFreshEntity(z);
         var cow=EntityType.COW.create(h.getLevel()); cow.setNoAi(true); cow.setPos(r.t.body().at(28,0,0,false)); h.getLevel().addFreshEntity(cow);
         var villager=EntityType.VILLAGER.create(h.getLevel()); villager.setNoAi(true); villager.setPos(r.t.body().at(25,0,0,false)); h.getLevel().addFreshEntity(villager);
+        var wolf=EntityType.WOLF.create(h.getLevel()); wolf.tame(r.p); wolf.setNoAi(true);
+        wolf.setPos(r.t.body().at(26,0,0,false)); h.assertTrue(h.getLevel().addFreshEntity(wolf),"missing pet");
+        float petHealth=wolf.getHealth();
         r.drive(FORWARD,105);
         h.assertTrue(z.isDeadOrDying(),"full-speed zombie survived HP="+z.getHealth());
+        h.assertTrue(wolf.getHealth()==petHealth && wolf.getDeltaMovement().lengthSqr()==0,"pet hit");
         h.assertTrue(cow.getHealth()==cow.getMaxHealth() && villager.getHealth()==villager.getMaxHealth(),"protected mob damaged");
+        h.succeed();
+    }
+    private static void harmlessContact(GameTestHelper h,Rig r,Vec3 pos,int keys,int ticks,String scenario) {
+        var target=EntityType.ZOMBIE.create(h.getLevel());
+        target.setNoAi(true); target.setPos(pos);
+        h.assertTrue(h.getLevel().addFreshEntity(target) && !r.t.body().hits(target.getBoundingBox()),"invalid setup: "+scenario);
+        r.drive(keys,ticks);
+        h.assertTrue(r.t.body().hits(target.getBoundingBox()),"missed target: "+scenario);
+        h.assertTrue(target.getHealth()==target.getMaxHealth() && target.getDeltaMovement().lengthSqr()==0,"hit: "+scenario);
+        target.discard();
+    }
+    @GameTest(template="pad") public static void lowSpeedSideAndUnoccupied(GameTestHelper h) {
+        Rig r=rig(h);
+        harmlessContact(h,r,r.t.body().at(4.65,0,0,false),FORWARD,25,"slow front");
+        r.drive(FORWARD,55);
+        harmlessContact(h,r,r.t.body().at(4.25,1.27,0,false),FORWARD,4,"glancing side");
+        r.p.stopRiding();
+        harmlessContact(h,r,r.t.body().at(4.25,0,0,false),0,3,"driverless braking");
+        h.assertTrue(r.t.speed()>6 && r.t.driver()==null,"driverless speed");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void reverseAndTailSwing(GameTestHelper h) {
+        Rig r=rig(h);
+        r.drive(FORWARD,64);
+        // Just clear of the straight trailer. Its outside corner sweeps across the target when turning.
+        harmlessContact(h,r,r.t.body().at(-2.75,-1.54,0,true),FORWARD|LEFT,12,"tail swing");
+        h.assertTrue(r.t.speed()>6,"tail swing speed");
+        r.drive(PARK,26); r.drive(0,1);
+        harmlessContact(h,r,r.t.body().at(-8.05,0,0,true),REVERSE,35,"reverse");
+        h.assertTrue(r.t.speed()<0,"not reversing");
         h.succeed();
     }
     @GameTest(template="pad") public static void fullLoadStepsAndDeepWater(GameTestHelper h) {

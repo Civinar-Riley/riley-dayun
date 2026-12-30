@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -33,7 +34,7 @@ public final class Client {
     private CameraType original;
     private boolean automatic=true, assist=true, hasShown;
     private int previous=-1, heartbeat, hint;
-    private float reversing;
+    private float reversing, followDistance;
     private TruckItem.Placement preview;
 
     public Client(IEventBus bus) {
@@ -49,6 +50,10 @@ public final class Client {
         game.addListener(this::distance);
         game.addListener(this::placement);
         game.addListener((RenderHandEvent e) -> { if (riding!=null) e.setCanceled(true); });
+        game.addListener((RenderPlayerEvent.Pre e) -> {
+            if (riding!=null && e.getEntity()==Minecraft.getInstance().player && follow() && followDistance==0)
+                e.setCanceled(true);
+        });
     }
     private void readLamp(ClientTickEvent.Pre e) {
         // A tap can start and finish between ticks. Read it before vanilla opens Advancements.
@@ -108,19 +113,40 @@ public final class Client {
     }
     private boolean follow() {
         Minecraft mc=Minecraft.getInstance();
-        return automatic && riding!=null && mc.player!=null && riding.isDriver(mc.player)
+        return automatic && riding!=null && mc.player!=null && mc.getCameraEntity()==mc.player && riding.isDriver(mc.player)
             && mc.options.getCameraType()==CameraType.THIRD_PERSON_BACK;
+    }
+    private boolean obstructed(Vec3 eye,float pitch,float yaw) {
+        // Closer than the back of the trailer, vanilla zoom can put the camera inside the body.
+        var end=eye.subtract(Vec3.directionFromRotation(pitch,yaw).scale(12));
+        return riding.level().clip(new ClipContext(eye,end,ClipContext.Block.VISUAL,ClipContext.Fluid.NONE,riding))
+            .getType()!=HitResult.Type.MISS;
     }
     private void angles(ViewportEvent.ComputeCameraAngles e) {
         if (!follow()) return;
         float dt=(float)e.getPartialTick();
         float yaw=Mth.rotLerp(dt,riding.yRotO,riding.getYRot());
         float fold=Mth.lerp(dt,riding.oldBend,riding.bendVisual);
-        e.setYaw(yaw-fold*(.42F+.5F*reversing)+20*(1-reversing));
-        e.setPitch(21F+8*reversing);
+        float direction=yaw-fold*(.42F+.5F*reversing), offset=20*(1-reversing);
+        float view=direction+offset, pitch=21F+8*reversing;
+        followDistance=19F+2*reversing;
+        Vec3 eye=Minecraft.getInstance().player.getEyePosition(dt);
+        if (obstructed(eye,pitch,view)) {
+            if (reversing>.5F) {
+                // Look along the trailer under a low roof, correcting for the left-hand seat.
+                view=yaw-fold*.82F-2.3F; pitch=4; followDistance=14;
+            } else if (!obstructed(eye,pitch,direction-offset)) {
+                view=direction-offset;
+            } else {
+                // Use the driver's eye without changing the player's F5 selection.
+                view=yaw; pitch=8; followDistance=0;
+            }
+        }
+        e.setYaw(view);
+        e.setPitch(pitch);
     }
     private void distance(CalculateDetachedCameraDistanceEvent e) {
-        if (follow()) e.setDistance(19F+2*reversing);
+        if (follow()) e.setDistance(followDistance);
         else if (riding!=null && !e.isCameraFlipped()) e.setDistance(14F);
     }
     private void dash(GuiGraphics g) {
