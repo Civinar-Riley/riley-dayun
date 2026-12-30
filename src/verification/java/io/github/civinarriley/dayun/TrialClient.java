@@ -1,9 +1,11 @@
 package io.github.civinarriley.dayun;
 
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
@@ -62,7 +64,7 @@ public final class TrialClient {
         mc.stop();
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post e) {
-        if (mode.equals("off") || done) return;
+        if (mode.equals("off") || mode.equals("fleet") || done) return;
         Minecraft mc=Minecraft.getInstance();
         if (since==0) since=System.currentTimeMillis();
         if (System.currentTimeMillis()-since>170000) { log("FAIL timeout progress="+progress+" screen="+mc.screen); close(mc); return; }
@@ -220,10 +222,20 @@ public final class TrialClient {
             click(mc,t,0);
         }
         if (seated==305) { check(t.isDriver(p),"driver seat"); mc.options.setCameraType(CameraType.FIRST_PERSON); p.setXRot(10); }
+        // Simulate a complete tap before the next tick, including the shared vanilla binding.
+        if (seated==307 || seated==318) {
+            var key=Client.LAMP.getKey();
+            KeyMapping.set(key,true); KeyMapping.click(key); KeyMapping.set(key,false);
+        }
+        if (seated==316 || seated==327) {
+            check(mc.screen==null && t.state(Truck.LIGHTS)==(seated==316),"short lamp tap at "+seated);
+            log("tap lights="+t.state(Truck.LIGHTS)+" screen="+mc.screen);
+        }
         if (seated==330) { mc.options.hideGui=true; }
         if (seated==338) shot(mc,"interior");
         if (seated==345) { mc.options.setCameraType(CameraType.THIRD_PERSON_BACK); mc.options.keyUp.setDown(true); }
-        if (seated==354) { Client.HORN.setDown(true); Client.LAMP.setDown(true); }
+        if (seated==354) { Client.HORN.setDown(true); KeyMapping.set(Client.LAMP.getKey(),true); KeyMapping.click(Client.LAMP.getKey()); }
+        if (seated==357) KeyMapping.click(Client.LAMP.getKey()); // auto-repeat must not toggle the lights twice
         if (seated==360) Client.LAMP.setDown(false);
         if (seated==375) {
             check(t.state(Truck.HORN) && t.state(Truck.LIGHTS) && t.state(Truck.RUNNING),"horn or lights off");
@@ -268,6 +280,10 @@ public final class TrialClient {
         if (seated==665) {
             mc.options.keyShift.setDown(false);
             if (mc.screen!=null) p.closeContainer();
+        }
+        if (seated==669) KeyMapping.click(mc.options.keyAdvancements.getKey());
+        if (seated==676) {
+            check(mc.screen instanceof AdvancementsScreen,"advancements blocked outside the cab");
             log((errors==0?"PASS":"FAIL")+" solo "+t.position()+" audio="+sounds); close(mc);
         }
     }

@@ -6,7 +6,6 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
@@ -30,7 +29,7 @@ public final class Client {
     static final KeyMapping HORN = key("horn",GLFW.GLFW_KEY_H), LAMP = key("lamp",GLFW.GLFW_KEY_L),
         ASSIST = key("assist",GLFW.GLFW_KEY_V), CAMERA = key("camera",GLFW.GLFW_KEY_K);
     private static KeyMapping key(String name,int code) { return new KeyMapping("key.dayun."+name,code,"key.categories.dayun"); }
-    private Truck riding;
+    private Truck riding, lampPress;
     private CameraType original;
     private boolean automatic=true, assist=true, hasShown;
     private int previous=-1, heartbeat, hint;
@@ -44,15 +43,24 @@ public final class Client {
         bus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(Dayun.id("dash"),(g,tick) -> dash(g)));
         var game=NeoForge.EVENT_BUS;
         new TruckAudio(game);
+        game.addListener(this::readLamp);
         game.addListener(this::tick);
         game.addListener(this::angles);
         game.addListener(this::distance);
         game.addListener(this::placement);
         game.addListener((RenderHandEvent e) -> { if (riding!=null) e.setCanceled(true); });
-        game.addListener((ScreenEvent.Opening e) -> {
-            if (riding!=null && riding.isDriver(Minecraft.getInstance().player) && e.getScreen() instanceof AdvancementsScreen
-                && LAMP.isDown() && LAMP.getKey().equals(Minecraft.getInstance().options.keyAdvancements.getKey())) e.setCanceled(true);
-        });
+    }
+    private void readLamp(ClientTickEvent.Pre e) {
+        // A tap can start and finish between ticks. Read it before vanilla opens Advancements.
+        Minecraft mc=Minecraft.getInstance();
+        lampPress=null;
+        while (LAMP.consumeClick()) {
+            if (mc.screen!=null || mc.player==null || !(mc.player.getVehicle() instanceof Truck t) || !t.isDriver(mc.player)) continue;
+            lampPress=t;
+            KeyMapping advancements=mc.options.keyAdvancements;
+            if (LAMP.getKey().equals(advancements.getKey()) && LAMP.getKeyModifier()==advancements.getKeyModifier())
+                advancements.consumeClick();
+        }
     }
     private void tick(ClientTickEvent.Post e) {
         Minecraft mc=Minecraft.getInstance();
@@ -92,7 +100,7 @@ public final class Client {
         if (!truck.isDriver(p)) return;
         int keys=mc.screen!=null ? 0 : (o.keyUp.isDown()?Drive.FORWARD:0) | (o.keyDown.isDown()?Drive.REVERSE:0)
             | (o.keyLeft.isDown()?Drive.LEFT:0) | (o.keyRight.isDown()?Drive.RIGHT:0) | (o.keyJump.isDown()?Drive.PARK:0)
-            | (HORN.isDown()?Drive.HORN:0) | (LAMP.isDown()?Drive.LIGHT:0) | (assist?0:Drive.MANUAL);
+            | (HORN.isDown()?Drive.HORN:0) | (lampPress==truck || LAMP.isDown()?Drive.LIGHT:0) | (assist?0:Drive.MANUAL);
         if (previous!=keys || ++heartbeat>=4) {
             PacketDistributor.sendToServer(new Dayun.Input(truck.getId(),keys));
             heartbeat=0; previous=keys;
