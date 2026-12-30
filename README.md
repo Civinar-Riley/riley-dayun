@@ -22,7 +22,7 @@
 
 这辆车长 10.6 格，宽 2.6 格，高 3.65 格。车头拐过去了，挂车还会往弯里切。低速打满方向时，后三轴中心比牵引点向内多走约 2 格。绕树时晚一点打方向，给车尾留出空间。
 
-**试玩版 `0.1.0-alpha.1`** · [安装与构建](#-安装) · [驾驶数据和联机验收](docs/试玩验收.md) · [首版设计计划书](docs/设计计划书.md)
+**试玩版 `0.1.0-alpha.2`** · [安装与构建](#-安装) · [驾驶数据和联机验收](docs/试玩验收.md) · [首版设计计划书](docs/设计计划书.md)
 
 ## 📷 界面预览
 
@@ -61,7 +61,7 @@
 
 使用 **Java 21、Minecraft 1.21.1、NeoForge 21.1.268**。这是本次测试组合，无需额外车辆框架或动画库。[模组清单](src/main/resources/META-INF/neoforge.mods.toml)列出了兼容范围。
 
-1. 从源码构建时，在仓库根目录运行 `./gradlew clean build`，Windows 用 `.\gradlew.bat clean build`。成功后在 `build/libs/` 取出 `riley-dayun-1.21.1-0.1.0-alpha.1.jar`。已有成品可跳过构建。
+1. 从源码构建时，在仓库根目录运行 `./gradlew clean build`，Windows 用 `.\gradlew.bat clean build`。成功后在 `build/libs/` 取出 `riley-dayun-1.21.1-0.1.0-alpha.2.jar`。已有成品可跳过构建，文件大小和 SHA-256 见[成品校验](docs/试玩验收.md#alpha2-jar)。
 2. 将成品放入游戏实例的 `mods/`。联机时，服务端和每位玩家都装同一版，移除重复的旧版。
 3. 启动游戏，在模组列表中查找“莱利的大运”。首次试驾建议新建测试世界。带 `-verification` 后缀的包仅用于开发验收。
 
@@ -74,7 +74,7 @@
 | **W / S** | 前进时按 S 刹车，停稳后松开再按 S 才倒车。从倒车切回前进同理 |
 | **A / D** · **V** | 默认倒车时 A 让车尾向左，D 让车尾向右。按 V 切换为手动控制前轮 |
 | **空格** · **潜行键** | 手刹驻车，然后下车。满载从极速用脚刹需约 12.5 格，手刹需约 8.75 格 |
-| **H** · **L** | 按住 H 鸣笛，松开停止。按 L 开关前灯 |
+| **H** · **L** | 按住 H 鸣笛，松开停止。驾驶时点按 L 开关前灯，长按只切换一次。下车后 L 仍打开进度页 |
 | **F5** · **K** | F5 切换游戏视角。K 开关自动跟车，开启时倒车镜头会转向车尾 |
 | 右键侧面油箱 | 停稳驻车后添加煤炭或木炭。拿铁锭潜行右键油箱，每个修复 20 点车况 |
 | 右键尾门 | 各人可独立翻页。快速存入优先填当前页，放不下再找其他页 |
@@ -94,7 +94,7 @@
 | --- | --- |
 | [src/main](src/main/) | 车辆、驾驶、交互、模型、音效、配方与本地化 |
 | [src/test](src/test/) · [src/verification](src/verification/) | 驾驶计算、游戏测试、单人试驾与联机验收 |
-| [tools](tools/) | 贴图、配方和声音的生成脚本 |
+| [tools](tools/) | 贴图、配方和声音的生成脚本，以及[单人、双人和车队试驾](docs/试玩验收.md#trials)入口 |
 | [previews/gameplay](previews/gameplay/) | 客户端实机图集 |
 | [previews/design](previews/design/) | 原创设计图稿，包括[外观](previews/design/truck-concept.png)、[比例](previews/design/truck-dimensions.png)、[转弯](previews/design/truck-turn.png)、[装卸](previews/design/truck-loading.png)和[合成](previews/design/truck-crafting.png) |
 
@@ -114,7 +114,8 @@
 
 | 版本 | 文件与范围 |
 | --- | --- |
-| 0.1.0-alpha.1 | `riley-dayun-1.21.1-0.1.0-alpha.1.jar`，双座驾驶、三页货运、车辆音效、维修与联机。见[测试记录和校验值](docs/试玩验收.md) |
+| 0.1.0-alpha.2 | 修复驾驶时短按 L 误开进度页、车灯未切换的问题。新增[满载车队测试与成品校验](docs/试玩验收.md#alpha2) |
+| 0.1.0-alpha.1 | `riley-dayun-1.21.1-0.1.0-alpha.1.jar`，双座驾驶、三页货运、车辆音效、维修与联机。见[测试记录和校验值](docs/试玩验收.md#alpha1) |
 
 </details>
 
