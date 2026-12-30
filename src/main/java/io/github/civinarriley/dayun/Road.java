@@ -173,13 +173,13 @@ final class Road {
         if (abs(p.bend()) > Drive.LIMIT + EPS) { fail(Obstacle.ANGLE,p.x(),prior.y,p.z()); return null; }
         double y = axle(p,0,false,prior.y);
         double front = axle(p,2.7,false,prior.floor(2.7,false));
-        double rear = axle(p,-5.1,true,prior.floor(-5.1,true));
+        double rear = axle(p,-Drive.DRAWBAR,true,prior.floor(-Drive.DRAWBAR,true));
         if (problem != Obstacle.CLEAR) return null;
         if (flat && (abs(y-prior.y)>EPS || abs(front-y)>EPS || abs(rear-y)>EPS)) {
             fail(Obstacle.GROUND,p.x(),y,p.z()); return null;
         }
         if (abs(front-y)>2+EPS || abs(rear-y)>3+EPS) { fail(Obstacle.WALL,p.x(),y,p.z()); return null; }
-        Body b = new Body(p,y,(front-y)/2.7,(y-rear)/5.1);
+        Body b = new Body(p,y,(front-y)/2.7,(y-rear)/Drive.DRAWBAR);
         Section cab=b.cab(), box=b.box();
         if (!clear(cab,flat) || !clear(box,flat)) return null;
         for (Entity e: nearby) {
@@ -224,7 +224,9 @@ final class Road {
         // Sample the whole wheel tracks, not just three isolated points across a ditch.
         if (!flat) for (int i=0; i<=(s.rear ? 14 : 7); i++) {
             double f=s.rear ? -i*.49 : i*.49;
-            axle(s.body.pose,f,s.rear,s.body.floor(f,s.rear));
+            // Overhangs follow the body pitch, but ground beyond the outer axle need not keep rising.
+            double contact=s.rear ? max(f,-Drive.DRAWBAR) : min(f,2.7);
+            axle(s.body.pose,f,s.rear,s.body.floor(contact,s.rear));
             if (problem != Obstacle.CLEAR) return false;
         }
         return true;

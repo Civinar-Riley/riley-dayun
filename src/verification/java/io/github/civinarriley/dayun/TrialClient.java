@@ -1,5 +1,6 @@
 package io.github.civinarriley.dayun;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -7,9 +8,11 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -36,6 +39,7 @@ public final class TrialClient {
     private static long since;
     private static boolean done;
     private static boolean hideCargo;
+    private static InputConstants.Key lampKey;
     private static int settle, errors;
     private static final ConcurrentHashMap<String,Integer> sounds=new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String,TickableSoundInstance> loops=new ConcurrentHashMap<>();
@@ -135,13 +139,21 @@ public final class TrialClient {
         if (progress==1 && mc.screen==null) {
             progress=2;
             mc.options.fov().set(39); mc.options.hideGui=true; mc.options.setCameraType(CameraType.FIRST_PERSON);
+            CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(),false,mc.level.registryAccess());
+            var tools=BuiltInRegistries.CREATIVE_MODE_TAB.getOrThrow(CreativeModeTabs.TOOLS_AND_UTILITIES);
+            var truck=tools.getDisplayItems().stream().filter(s -> s.is(Dayun.TRUCK.get())).findFirst();
+            if (truck.isEmpty()) { check(false,"missing creative truck"); close(mc); return; }
+            p.getInventory().setItem(0,truck.get().copy());
+            mc.gameMode.handleCreativeModeItemAdd(truck.get().copy(),36);
+            int[] boundaries={0,1,40,41,81,82,121,122,162};
+            for (int i=0;i<boundaries.length;i++) check(Tail.segments(boundaries[i])==(i+1)/2,"load lights "+boundaries[i]);
+            log("creative truck selected, checked load light boundaries");
             server.execute(() -> {
                 var l=server.overworld();
                 var host=server.getPlayerList().getPlayers().getFirst();
                 TrialServer.prepare(l);
                 host.getAbilities().flying=true; host.onUpdateAbilities();
                 host.teleportTo(l,.5,TrialServer.Y,-19.85,0,38);
-                host.getInventory().setItem(0,new net.minecraft.world.item.ItemStack(Dayun.TRUCK.get()));
             });
             return;
         }
@@ -236,7 +248,7 @@ public final class TrialClient {
         if (seated==345) { mc.options.setCameraType(CameraType.THIRD_PERSON_BACK); mc.options.keyUp.setDown(true); }
         if (seated==354) { Client.HORN.setDown(true); KeyMapping.set(Client.LAMP.getKey(),true); KeyMapping.click(Client.LAMP.getKey()); }
         if (seated==357) KeyMapping.click(Client.LAMP.getKey()); // auto-repeat must not toggle the lights twice
-        if (seated==360) Client.LAMP.setDown(false);
+        if (seated==360) KeyMapping.set(Client.LAMP.getKey(),false);
         if (seated==375) {
             check(t.state(Truck.HORN) && t.state(Truck.LIGHTS) && t.state(Truck.RUNNING),"horn or lights off");
             Client.HORN.setDown(false);
@@ -252,6 +264,22 @@ public final class TrialClient {
         if (seated==444) { mc.options.keyDown.setDown(true); mc.options.hideGui=false; }
         if (seated==476) { check(t.speed()<0,"reverse"); log("reverse="+t.speed()+" fps="+mc.getFps()); shot(mc,"reverse"); }
         if (seated==485) { mc.options.keyDown.setDown(false); mc.options.keyJump.setDown(true); }
+        if (seated==490) {
+            lampKey=Client.LAMP.getKey();
+            Client.LAMP.setKeyModifierAndCode(Client.LAMP.getKeyModifier(),InputConstants.getKey("key.keyboard.u"));
+            KeyMapping.resetMapping();
+            KeyMapping.click(Client.LAMP.getKey());
+        }
+        if (seated==498) {
+            check(mc.screen==null && !t.state(Truck.LIGHTS),"rebound lamp did not turn off");
+            KeyMapping.click(Client.LAMP.getKey());
+        }
+        if (seated==506) {
+            check(mc.screen==null && t.state(Truck.LIGHTS),"rebound lamp did not turn on");
+            Client.LAMP.setKeyModifierAndCode(Client.LAMP.getKeyModifier(),lampKey);
+            KeyMapping.resetMapping();
+            log("lamp rebound to U and restored");
+        }
         if (seated==510) {
             check(t.state(Truck.PARKED) && !t.state(Truck.RUNNING),"parking brake");
             check(sounds.getOrDefault("engine",0)==1 && sounds.getOrDefault("start",0)==1 && sounds.containsKey("brake"),"audio "+sounds);

@@ -8,19 +8,24 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.CraftingMenu;
 import java.util.List;
-import java.util.Arrays;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -93,6 +98,62 @@ public class TruckTests {
         h.assertTrue(r.t.speed()==-3 && r.t.body().at(-7,0,0,true).x>r.pad.getX()+1.5,"reverse left");
         h.succeed();
     }
+    @GameTest(template="pad") public static void manualReverseLimit(GameTestHelper h) {
+        Rig r=rig(h);
+        r.drive(FORWARD,70); r.drive(PARK,26); r.drive(0,1);
+        double before=r.travelled();
+        r.drive(REVERSE|LEFT|MANUAL,120);
+        double bend=r.t.body().pose().bend();
+        h.assertTrue(bend>49 && bend<=LIMIT+.001 && r.t.parked() && r.travelled()<before-2,
+            "manual reverse limit "+bend+" speed="+r.t.speed());
+        h.assertTrue(r.t.health()==100,"angle stop damaged truck");
+        r.drive(0,8); r.drive(FORWARD,30);
+        h.assertTrue(r.t.speed()>0 && Math.abs(r.t.body().pose().bend())<bend-5,"cannot unfold after stop");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void brushAndWall(GameTestHelper h) {
+        Rig r=rig(h);
+        // The trailer overlaps the side of the block by 0.08, within the 0.12 log allowance.
+        var old=r.t.body();
+        var pose=new Drive.Pose(r.t.getX()+.36,r.t.getZ(),0,0);
+        var log=r.pad.offset(2,2,4);
+        var level=h.getLevel();
+        level.setBlock(log,Blocks.OAK_LOG.defaultBlockState(),2);
+        Road road=new Road(level,r.t,r.t.position(),false);
+        h.assertTrue(road.fit(pose,old,false)!=null,"shallow log contact blocked trailer");
+        var deeper=new Drive.Pose(pose.x()+.08,pose.z(),0,0);
+        h.assertTrue(road.fit(deeper,old,false)==null && road.problem==Road.Obstacle.WALL,"deep log contact ignored");
+        level.setBlock(log,Blocks.STONE.defaultBlockState(),2);
+        road=new Road(level,r.t,r.t.position(),false);
+        h.assertTrue(road.fit(pose,old,false)==null && road.problem==Road.Obstacle.WALL,"stone received log allowance");
+        level.setBlock(log,Blocks.AIR.defaultBlockState(),2);
+        level.setBlock(r.pad.offset(2,2,10),Blocks.OAK_LOG.defaultBlockState(),2);
+        road=new Road(level,r.t,r.t.position(),false);
+        h.assertTrue(road.fit(pose,old,false)==null && road.problem==Road.Obstacle.WALL,"cab received log allowance");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void slalomAndDock(GameTestHelper h) {
+        Rig r=rig(h);
+        var tree=r.pad.offset(0,1,19);
+        for (int y=0;y<5;y++) h.getLevel().setBlock(tree.above(y),Blocks.OAK_LOG.defaultBlockState(),2);
+        r.drive(FORWARD|LEFT,38);
+        var turn=r.t.body();
+        double front=turn.at(Road.FRONT,0,0,false).x, rear=turn.at(-Drive.DRAWBAR,0,0,true).x;
+        h.assertTrue(front-rear>2 && turn.at(Road.TAIL,0,0,true).x<rear,"no inward cut or tail sweep");
+        r.drive(FORWARD|RIGHT,25); r.drive(FORWARD,29); r.drive(PARK,30);
+        h.assertTrue(r.t.parked() && r.t.health()==100 && r.travelled()>25 && h.getLevel().getBlockState(tree).is(Blocks.OAK_LOG),
+            "tree blocked the S bend "+r.t.body());
+        // Install a four-block-wide loading bay after the S bend, before backing into it.
+        for (int z=14;z<=25;z++) for (int x:new int[]{1,6}) for (int y=1;y<=3;y++)
+            h.getLevel().setBlock(r.pad.offset(x,y,z),Blocks.STONE.defaultBlockState(),2);
+        r.drive(REVERSE,95); r.drive(PARK,14);
+        var docked=r.t.body();
+        var tail=docked.at(Road.TAIL,0,0,true);
+        h.assertTrue(r.t.parked() && Math.abs(docked.pose().bend())<1 && Math.abs(r.t.getYRot())<2
+            && tail.z-r.pad.getZ()>14 && tail.z-r.pad.getZ()<15 && Math.abs(tail.x-r.pad.getX()-3.5)<.4
+            && r.t.health()==100,"missed bay "+docked);
+        h.succeed();
+    }
     @GameTest(template="pad") public static void stepsAndStop(GameTestHelper h) {
         Rig r=rig(h);
         for (int z=15;z<39;z++) r.row(z,1,Blocks.STONE);
@@ -117,6 +178,29 @@ public class TruckTests {
         h.assertTrue(r.travelled()<4 && r.t.parked(),"narrow gate");
         h.succeed();
     }
+    @GameTest(template="pad") public static void closedDoorAndFlushWall(GameTestHelper h) {
+        var level=h.getLevel(); var pad=pad(h);
+        // A solid side wall leaves 0.2 blocks beside a straight cab. A lower beam must veto placement.
+        for (int z=0;z<30;z++) for (int y=1;y<=4;y++) level.setBlock(pad.offset(2,y,z),Blocks.STONE.defaultBlockState(),2);
+        var p=h.makeMockPlayer(GameType.SURVIVAL);
+        p.moveTo(Vec3.atBottomCenterOf(pad.above()).add(0,0,-2),0,0);
+        p.setItemInHand(MAIN_HAND,new ItemStack(Dayun.TRUCK.get()));
+        var beam=pad.offset(0,4,8);
+        level.setBlock(beam,Blocks.STONE.defaultBlockState(),2);
+        h.assertTrue(!place(p,pad) && p.getMainHandItem().is(Dayun.TRUCK.get()),"placed through beam");
+        level.setBlock(beam,Blocks.AIR.defaultBlockState(),2);
+        Rig r=rig(h);
+        var base=pad.offset(0,1,17);
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.NORTH);
+        level.setBlock(base,door,2);
+        level.setBlock(base.above(),door.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER),2);
+        r.drive(FORWARD,80);
+        h.assertTrue(r.t.parked() && r.travelled()>5 && r.travelled()<7 && level.getBlockState(base).is(Blocks.OAK_DOOR),
+            "closed door "+r.travelled());
+        r.drive(REVERSE,28);
+        h.assertTrue(r.travelled()<5,"could not reverse away from door");
+        h.succeed();
+    }
     @GameTest(template="pad") public static void leavesWaterCliff(GameTestHelper h) {
         Rig r=rig(h);
         r.row(13,2,Blocks.OAK_LEAVES); r.row(14,1,Blocks.WATER);
@@ -124,6 +208,41 @@ public class TruckTests {
         r.drive(FORWARD,105);
         h.assertTrue(r.travelled()>9 && r.travelled()<11 && r.t.parked(),"gap or foliage "+r.travelled());
         h.assertTrue(h.getLevel().getBlockState(r.pad.offset(0,2,13)).is(Blocks.OAK_LEAVES),"leaves destroyed");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void emptyHills(GameTestHelper h) { hills(h,false); }
+    @GameTest(template="pad") public static void loadedHills(GameTestHelper h) { hills(h,true); }
+    private static void hills(GameTestHelper h,boolean full) {
+        Rig r=rig(h);
+        if (full) for (int i=0;i<162;i++) r.t.freight.cargo.setItem(i,crate(i));
+        var level=h.getLevel();
+        var grass=r.pad.offset(0,1,12); var vine=r.pad.offset(1,2,13); var leaves=r.pad.offset(0,3,14);
+        level.setBlock(grass.below(),Blocks.DIRT.defaultBlockState(),2);
+        level.setBlock(grass,Blocks.SHORT_GRASS.defaultBlockState(),2);
+        level.setBlock(vine.east(),Blocks.STONE.defaultBlockState(),2);
+        level.setBlock(vine,Blocks.VINE.defaultBlockState().setValue(VineBlock.EAST,true),2);
+        level.setBlock(leaves,Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT,true),2);
+        h.assertTrue(level.getBlockState(grass).is(Blocks.SHORT_GRASS) && level.getBlockState(vine).is(Blocks.VINE)
+            && level.getBlockState(leaves).is(Blocks.OAK_LEAVES),"missing vegetation before trip");
+        for (int z=16;z<=27;z++) r.row(z,1,Blocks.STONE);
+        for (int z=20;z<=23;z++) r.row(z,2,Blocks.STONE);
+        r.row(40,1,Blocks.STONE); r.row(40,2,Blocks.STONE);
+        boolean crest=false, ascent=false, descent=false;
+        for (int tick=0;tick<180;tick++) {
+            r.drive(FORWARD,1);
+            var at=r.t.body();
+            ascent|=at.cabSlope()>0 && at.boxSlope()==0;
+            crest|=r.t.getY()==r.pad.getY()+3;
+            descent|=at.boxSlope()<0;
+        }
+        h.assertTrue(ascent && crest && descent && r.t.getY()==r.pad.getY()+1 && r.travelled()>28.6
+            && r.travelled()<29 && r.t.parked(),"hill profile "+r.travelled()+" y="+r.t.getY()+" full="+full);
+        r.drive(0,2); r.drive(REVERSE,215); r.drive(PARK,18);
+        h.assertTrue(r.travelled()>=0 && r.travelled()<6 && r.t.getY()==r.pad.getY()+1 && r.t.parked(),
+            "failed to reverse across hill "+r.travelled()+" full="+full);
+        h.assertTrue(level.getBlockState(grass).is(Blocks.SHORT_GRASS) && level.getBlockState(vine).is(Blocks.VINE)
+            && level.getBlockState(leaves).is(Blocks.OAK_LEAVES),"vegetation removed");
+        h.assertTrue(r.t.load()==(full?162:0),"hill lost cargo");
         h.succeed();
     }
     @GameTest(template="pad") public static void bentReload(GameTestHelper h) {
@@ -144,6 +263,11 @@ public class TruckTests {
         p.setItemInHand(MAIN_HAND,new ItemStack(Dayun.TRUCK.get()));
         h.getLevel().setBlock(pad.offset(0,2,7),Blocks.STONE.defaultBlockState(),2);
         h.assertTrue(!place(p,pad) && p.getMainHandItem().getCount()==1,"blocked placement consumed truck");
+        h.getLevel().setBlock(pad.offset(0,2,7),Blocks.AIR.defaultBlockState(),2);
+        h.assertTrue(place(p,pad) && p.getMainHandItem().isEmpty(),"clear pad refused placement");
+        p.setItemInHand(MAIN_HAND,new ItemStack(Dayun.TRUCK.get()));
+        h.assertTrue(!place(p,pad) && p.getMainHandItem().getCount()==1,"duplicate placement consumed another truck");
+        h.assertTrue(h.getLevel().getEntitiesOfClass(Truck.class,new AABB(pad).inflate(13)).size()==1,"overlapping truck");
         h.succeed();
     }
 
@@ -178,6 +302,31 @@ public class TruckTests {
         var t=new Truck(Dayun.TYPE.get(),h.getLevel()); t.load(n);
         for (int i=0;i<162;i++) h.assertTrue(ItemStack.matches(t.freight.cargo.getItem(i),crate(i)),"shulker mismatch "+i);
         h.assertTrue(!t.freight.locked() && t.parked() && t.load()==162,"visitor leak on reload");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void loadAndUnloadEverySlot(GameTestHelper h) {
+        Rig r=rig(h); r.p.stopRiding();
+        var menu=view(r,r.p,TruckMenu.CARGO);
+        var inventory=r.p.getInventory();
+        // Stay on the first page while loading. The other pages must fill in physical order.
+        for (int i=0;i<162;i++) {
+            inventory.setItem(9,crate(i));
+            menu.clicked(54,0,ClickType.QUICK_MOVE,r.p);
+            h.assertTrue(inventory.getItem(9).isEmpty() && r.t.load()==i+1
+                && ItemStack.matches(r.t.freight.cargo.getItem(i),crate(i)),"loading slot "+i);
+        }
+        inventory.setItem(9,crate(162));
+        menu.clicked(54,0,ClickType.QUICK_MOVE,r.p);
+        h.assertTrue(ItemStack.matches(inventory.removeItemNoUpdate(9),crate(162)),"overflow lost on full truck");
+        for (int i=161;i>=0;i--) {
+            if (i%54==53) h.assertTrue(menu.clickMenuButton(r.p,i/54),"page "+i/54);
+            menu.clicked(i%54,0,ClickType.QUICK_MOVE,r.p);
+            int slot=inventory.findSlotMatchingItem(crate(i));
+            h.assertTrue(slot>=0 && ItemStack.matches(inventory.removeItemNoUpdate(slot),crate(i))
+                && inventory.isEmpty() && r.t.load()==i && !menu.getSlot(i%54).hasItem(),"unloading slot "+i);
+        }
+        h.assertTrue(menu.getCarried().isEmpty() && r.t.freight.cargo.isEmpty(),"residual item");
+        menu.removed(r.p);
         h.succeed();
     }
     @GameTest(template="pad") public static void loneRiderKeepsWorldStorage(GameTestHelper h) {
@@ -229,6 +378,51 @@ public class TruckTests {
         h.assertTrue(r.t.speed()>0,"new input lost");
         h.succeed();
     }
+    @GameTest(template="pad") public static void disconnectDuringLoading(GameTestHelper h) {
+        Rig r=rig(h); r.t.publicCargo=true;
+        var first=h.makeMockPlayer(GameType.SURVIVAL); var second=h.makeMockPlayer(GameType.SURVIVAL);
+        var a=view(r,first,TruckMenu.CARGO); var b=view(r,second,TruckMenu.CARGO);
+        r.t.freight.cargo.setItem(54,crate(54));
+        h.assertTrue(b.clickMenuButton(second,1) && a.page.get()==0,"independent pages");
+        r.drive(FORWARD,2); first.discard(); r.drive(FORWARD,2);
+        h.assertTrue(!a.stillValid(first) && r.t.freight.open() && r.t.parked(),"first disconnect unlocked freight");
+        r.t.publicCargo=false; r.drive(FORWARD,1);
+        h.assertTrue(!r.t.freight.open() && r.t.freight.locked() && second.containerMenu!=b,"revoked menu open");
+        b.clicked(0,0,ClickType.PICKUP,second);
+        r.drive(FORWARD,16);
+        h.assertTrue(r.t.parked() && !r.t.freight.locked() && b.getCarried().isEmpty()
+            && ItemStack.matches(r.t.freight.cargo.getItem(54),crate(54)),"stale input or cargo loss");
+        r.drive(0,1); r.drive(FORWARD,4);
+        h.assertTrue(r.t.speed()>0,"fresh input blocked");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void coalOnRoad(GameTestHelper h) { driveTank(h,Items.COAL); }
+    @GameTest(template="pad") public static void charcoalOnRoad(GameTestHelper h) { driveTank(h,Items.CHARCOAL); }
+    private static void driveTank(GameTestHelper h,Item fuel) {
+        Rig r=rig(h);
+        r.t.freight.fuel.setItem(0,new ItemStack(fuel));
+        r.drive(PARK,40);
+        h.assertTrue(r.t.freight.range()==200 && !r.t.freight.fuel.isEmpty(),"burned fuel while parked");
+        // Shuttle along the pad without teleportation. Count actual wheel travel in both directions.
+        double distance=0;
+        int gear=FORWARD;
+        boolean stopping=false;
+        for (int i=0;i<1600 && r.t.freight.range()>0;i++) {
+            double z=r.travelled();
+            if (gear==FORWARD ? z>=19 : z<=4) stopping=true;
+            r.drive(stopping ? PARK : gear,1);
+            distance+=Math.abs(r.travelled()-z);
+            if (stopping && r.t.parked()) { gear=gear==FORWARD?REVERSE:FORWARD; stopping=false; }
+        }
+        h.assertTrue(r.t.freight.fuel.isEmpty() && r.t.freight.range()==0 && Math.abs(distance-200)<.5,
+            "range at fuel exhaustion "+fuel+" "+distance);
+        double from=r.travelled();
+        r.drive(gear,120);
+        double coast=Math.abs(r.travelled()-from);
+        h.assertTrue(coast>0 && r.t.speed()==0 && !r.t.state(Truck.RUNNING|Truck.POWER),"coasting or empty restart "+coast);
+        System.out.println("DAYUN ROAD "+fuel+" to empty="+distance+" coast="+coast);
+        h.succeed();
+    }
     @GameTest(template="pad") public static void fuelAndPack(GameTestHelper h) {
         Rig r=rig(h); r.p.stopRiding();
         var m=view(r,r.p,1);
@@ -266,6 +460,32 @@ public class TruckTests {
         Recovery.attempt(r.t,r.p);
         h.assertTrue(Math.abs(r.t.body().pose().bend())<.01 && r.t.recoveryDelay==600,"recovery did not straighten");
         h.assertTrue(r.t.load()==162 && r.t.health()==0 && remaining==r.t.freight.range(),"recovery changed condition");
+        h.succeed();
+    }
+    @GameTest(template="pad") public static void breakdownAndRepair(GameTestHelper h) {
+        Rig r=rig(h);
+        r.t.setHealth(12); r.t.freight.cargo.setItem(161,crate(161));
+        r.row(35,1,Blocks.STONE); r.row(35,2,Blocks.STONE);
+        r.drive(FORWARD,128);
+        h.assertTrue(r.t.parked() && r.t.health()==0 && !r.t.state(Truck.RUNNING),"wall did not disable truck");
+        double z=r.travelled(), range=r.t.freight.range();
+        r.drive(REVERSE,30);
+        h.assertTrue(r.travelled()==z && range==r.t.freight.range(),"broken truck moved");
+        r.p.stopRiding();
+        var menu=view(r,r.p,TruckMenu.CARGO);
+        h.assertTrue(menu.clickMenuButton(r.p,2) && ItemStack.matches(menu.getSlot(53).getItem(),crate(161)),"broken cargo");
+        Recovery.attempt(r.t,r.p);
+        h.assertTrue(r.t.recoveryDelay==0,"rescued with active viewer");
+        menu.removed(r.p); r.drive(0,12);
+        Recovery.attempt(r.t,r.p);
+        h.assertTrue(r.t.recoveryDelay==600 && r.t.health()==0 && r.t.freight.range()==range && r.t.load()==1,"broken rescue");
+        CompoundTag tag=new CompoundTag(); r.t.saveWithoutId(tag);
+        Truck copy=new Truck(Dayun.TYPE.get(),h.getLevel()); copy.load(tag);
+        h.assertTrue(copy.health()==0 && copy.recoveryDelay==600 && ItemStack.matches(copy.freight.cargo.getItem(161),crate(161)),"reload repaired truck");
+        r.p.setShiftKeyDown(true); r.p.setItemInHand(MAIN_HAND,new ItemStack(Items.IRON_INGOT,6));
+        r.p.setPos(r.t.getParts()[2].position());
+        for (int i=0;i<6;i++) r.t.getParts()[2].interact(r.p,MAIN_HAND);
+        h.assertTrue(r.t.health()==100 && r.p.getMainHandItem().getCount()==1 && r.t.freight.range()==range,"repair bill");
         h.succeed();
     }
     @GameTest(template="pad") public static void frontImpact(GameTestHelper h) {
@@ -355,17 +575,39 @@ public class TruckTests {
         h.assertTrue(r.t.parked() && !guest.isPassenger() && !r.t.state(Truck.HORN|Truck.RUNNING),"revoked driver still moving");
         h.succeed();
     }
-    private static ItemStack craft(GameTestHelper h,net.minecraft.world.item.Item... items) {
-        var input=CraftingInput.of(3,3,Arrays.stream(items).map(ItemStack::new).toList());
+    private static void craft(GameTestHelper h,Player p,Item expected,Item... items) {
+        var inv=p.getInventory();
+        var menu=new CraftingMenu(1,inv);
+        for (int k=0;k<9;k++) {
+            int slot=inv.findSlotMatchingItem(new ItemStack(items[k]));
+            h.assertTrue(slot>=0,"missing ingredient "+items[k]+" for "+expected);
+            menu.getSlot(k+1).set(inv.removeItem(slot,1));
+        }
+        var input=CraftingInput.of(3,3,menu.slots.subList(1,10).stream().map(s -> s.getItem()).toList());
         var recipe=h.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING,input,h.getLevel()).orElseThrow();
-        return recipe.value().assemble(input,h.getLevel().registryAccess());
+        var result=recipe.value().assemble(input,h.getLevel().registryAccess());
+        h.assertTrue(result.is(expected) && result.getCount()==1,"wrong output "+result);
+        // A mock player's menu lacks a server connection. Supply the result, then let vanilla consume the grid.
+        menu.getSlot(0).set(result);
+        menu.clicked(0,0,ClickType.PICKUP,p);
+        h.assertTrue(menu.getCarried().is(expected) && inv.add(menu.getCarried()),"missing crafted part "+expected);
+        for (int k=0;k<=9;k++) h.assertTrue(!menu.getSlot(k).hasItem(),"unconsumed ingredient "+k);
     }
     @GameTest(template="pad") public static void survivalRecipes(GameTestHelper h) {
+        var p=h.makeMockPlayer(GameType.SURVIVAL);
+        var inv=p.getInventory();
         var c=Items.COAL; var i=Items.IRON_INGOT; var b=Items.IRON_BLOCK; var w=Items.WHITE_WOOL; var s=Items.CHEST;
-        var a=craft(h,c,i,Items.CHARCOAL,i,i,i,c,i,c).getItem();
-        var cab=craft(h,w,w,w,Items.GLASS,Items.REDSTONE,Items.GLASS,b,Items.FURNACE,b).getItem();
-        var trailer=craft(h,w,w,w,s,s,s,b,i,b).getItem();
-        h.assertTrue(craft(h,cab,i,trailer,a,i,a,a,a,a).is(Dayun.TRUCK.get()),"assembly");
+        for (ItemStack stack:List.of(new ItemStack(i,64),new ItemStack(c,15),new ItemStack(Items.CHARCOAL,5),
+            new ItemStack(w,6),new ItemStack(s,3),new ItemStack(Items.GLASS,2),new ItemStack(Items.REDSTONE),new ItemStack(Items.FURNACE)))
+            h.assertTrue(inv.add(stack),"initial supplies");
+        var a=Dayun.AXLE.get(); var cab=Dayun.CAB.get(); var trailer=Dayun.TRAILER.get();
+        for (int n=0;n<4;n++) craft(h,p,b,i,i,i,i,i,i,i,i,i);
+        for (int n=0;n<5;n++) craft(h,p,a,c,i,Items.CHARCOAL,i,i,i,c,i,c);
+        craft(h,p,cab,w,w,w,Items.GLASS,Items.REDSTONE,Items.GLASS,b,Items.FURNACE,b);
+        craft(h,p,trailer,w,w,w,s,s,s,b,i,b);
+        craft(h,p,Dayun.TRUCK.get(),cab,i,trailer,a,i,a,a,a,a);
+        int slot=inv.findSlotMatchingItem(new ItemStack(Dayun.TRUCK.get()));
+        h.assertTrue(slot>=0 && inv.removeItem(slot,1).is(Dayun.TRUCK.get()) && inv.isEmpty(),"leftover parts or materials");
         h.succeed();
     }
 }
