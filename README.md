@@ -7,6 +7,7 @@
 ![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-49743a?style=flat-square)
 ![NeoForge](https://img.shields.io/badge/NeoForge-21.1.268-c75b24?style=flat-square)
 ![Java](https://img.shields.io/badge/Java-21-23547b?style=flat-square)
+[![License: MIT](https://img.shields.io/badge/License-MIT-39765a?style=flat-square)](LICENSE)
 
 [项目简介](#-项目简介) · [界面预览](#-界面预览) · [功能特性](#-功能特性) · [快速上手](#-快速上手) · [安装](#-安装) · [使用指南](#-使用指南)
 
@@ -134,7 +135,9 @@
 
 ## 📜 声明与授权
 
-作者 Civinar-Riley。依据[模组清单](src/main/resources/META-INF/neoforge.mods.toml)，保留所有权利。
+© 2026 Civinar-Riley。本项目采用 [MIT 许可证](LICENSE)。第三方组件遵循各自的许可证。
+
+[0.1.0 正式版](https://github.com/Civinar-Riley/riley-dayun/releases/tag/v0.1.0) 的 MIT 许可证单独随发布页提供。此后从主分支构建的 JAR 内含 `META-INF/LICENSE`，因此校验值与原始发布包不同。
 
 ## 🙏 致谢
 

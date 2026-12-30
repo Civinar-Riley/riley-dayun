@@ -46,6 +46,7 @@ processResources {
     filesMatching('META-INF/neoforge.mods.toml') { expand(version: project.version) }
 }
 jar {
+    from('LICENSE') { into 'META-INF' }
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     if (verification) archiveClassifier = 'verification'
