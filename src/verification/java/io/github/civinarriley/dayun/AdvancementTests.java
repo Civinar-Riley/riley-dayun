@@ -107,7 +107,7 @@ public class AdvancementTests {
         guest.setPos(r.t().body().at(2.4,-2,0,false));
         r.t().getParts()[1].interact(guest,MAIN_HAND);
         h.assertTrue(done(guest,"root") && !done(guest,"crew"),"existing truck entry or parked passenger");
-        r.drive(FORWARD,36);
+        r.drive(FORWARD,27);
         h.assertTrue(!done(p,"drive") && !done(guest,"crew"),"early drive");
         r.drive(PARK,16);
         h.assertTrue(r.t().parked() && r.travelled()>4 && r.travelled()<5 && !done(guest,"crew"),
@@ -121,7 +121,7 @@ public class AdvancementTests {
             "previous passenger mileage carried over");
         r.drive(FORWARD,56); r.drive(PARK,30);
         h.assertTrue(!done(next,"drive") && done(p,"crew") && done(next,"crew") && !done(guest,"crew"),"wrong seat credit");
-        r.drive(REVERSE,55); r.drive(PARK,15);
+        r.drive(REVERSE,45); r.drive(PARK,15);
         h.assertTrue(!done(p,"reverse"),"short reverse");
         r.drive(REVERSE,98);
         h.assertTrue(!done(p,"reverse"),"moving reverse");

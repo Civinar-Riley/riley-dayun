@@ -23,7 +23,9 @@
 
 这辆车长 10.6 格，宽 2.6 格，高 3.65 格。车头拐过去了，挂车还会往弯里切。低速打满方向时，后三轴中心比牵引点向内多走约 2 格。绕树时晚一点打方向，给车尾留出空间。
 
-**[下载正式版 0.1.0（JAR）](https://github.com/Civinar-Riley/riley-dayun/releases/download/v0.1.0/riley-dayun-1.21.1-0.1.0.jar)** · [发布说明](https://github.com/Civinar-Riley/riley-dayun/releases/tag/v0.1.0) · [安装与构建](#-安装) · [测试与校验](docs/试玩验收.md#v010) · [首版设计计划书](docs/设计计划书.md)
+**[下载正式版 0.1.1（JAR）](https://github.com/Civinar-Riley/riley-dayun/releases/download/v0.1.1/riley-dayun-1.21.1-0.1.1.jar)** · [发布说明](https://github.com/Civinar-Riley/riley-dayun/releases/tag/v0.1.1) · [安装与构建](#-安装) · [测试与校验](docs/试玩验收.md#terrain-speed) · [首版设计计划书](docs/设计计划书.md)
+
+**0.1.1 爬坡与提速修复版**支持连续整格台阶、楼梯和半砖坡，前进 / 倒车上限提高至 18 / 5 格/秒。见[本轮构建与验证](docs/试玩验收.md#terrain-speed)。
 
 ## 📷 界面预览
 
@@ -38,6 +40,8 @@
 | ![左舵方向盘和仪表台](previews/gameplay/interior.webp) | ![前进时的偏置视角](previews/gameplay/drive.webp) |
 | [贴墙时换到开阔一侧](previews/gameplay/sidewall.webp) | [低顶隧道内倒车](previews/gameplay/tunnel-reverse.webp) |
 | ![镜头移到远离石墙的一侧，能看见车头前的道路](previews/gameplay/sidewall.webp) | ![降低镜头后，车尾两角与两侧墙壁间的空隙清晰可见](previews/gameplay/tunnel-reverse.webp) |
+| [满载连续上整格台阶](previews/gameplay/continuous-climb.webp) | [满载达到 18 格/秒](previews/gameplay/top-speed.webp) |
+| ![162 格满载重卡连续爬升，仪表显示车况 100](previews/gameplay/continuous-climb.webp) | ![满载越坡后以 18 格/秒行驶，车况仍为 100](previews/gameplay/top-speed.webp) |
 
 [低树冠](previews/gameplay/canopy.webp) · [隧道内前行](previews/gameplay/tunnel.webp) · [入夜后的车灯](previews/gameplay/dusk.webp) · [倒车视角和仪表栏](previews/gameplay/reverse.webp) · [三页货厢](previews/gameplay/cargo.png) · [燃料箱](previews/gameplay/fuel.png) · [车辆管理](previews/gameplay/manage.png)
 
@@ -45,7 +49,7 @@
 
 | 在车上 | 玩法 |
 | --- | --- |
-| 🚛 驾驶 | 平地最高 10 格/秒，倒车最高 3 格/秒。能爬整格台阶，装得越满，起步和刹停越慢 |
+| 🚛 驾驶 | 平地最高 18 格/秒，倒车最高 5 格/秒。能连续通过整格台阶、楼梯和半砖坡；空载约 4.5 秒、满载约 5.65 秒达到前进极速 |
 | 🚦 行车反馈 | 仪表栏显示挡位、速度、续航、货量和车况。启动、柴油机、气刹和双音喇叭各有音效 |
 | 🛡 撞击 | 车速达到 6 格/秒时，正面撞击可伤害并击退敌对生物。玩家还受服务器 PvP、队伍友伤和车辆设置约束 |
 
@@ -68,7 +72,7 @@
 
 使用 **Java 21、Minecraft 1.21.1、NeoForge 21.1.268**。这是本次测试组合，无需额外车辆框架或动画库。[模组清单](src/main/resources/META-INF/neoforge.mods.toml)列出了兼容范围。
 
-1. 下载 [`riley-dayun-1.21.1-0.1.0.jar`](https://github.com/Civinar-Riley/riley-dayun/releases/download/v0.1.0/riley-dayun-1.21.1-0.1.0.jar)。文件大小和 SHA-256 见[成品校验](docs/试玩验收.md#v010-jar)。
+1. 下载 [`riley-dayun-1.21.1-0.1.1.jar`](https://github.com/Civinar-Riley/riley-dayun/releases/download/v0.1.1/riley-dayun-1.21.1-0.1.1.jar)。文件大小和 SHA-256 见[成品校验](docs/试玩验收.md#terrain-speed)。
 2. 将成品放入游戏实例的 `mods/`。联机时，服务端和每位玩家都装同一版，移除重复的旧版。
 3. 启动游戏，在模组列表中查找“莱利的大运”。首次试驾建议新建测试世界。
 
@@ -82,7 +86,7 @@
 | --- | --- |
 | **W / S** | 前进时按 S 刹车，停稳后松开再按 S 才倒车。从倒车切回前进同理 |
 | **A / D** · **V** | 默认倒车时 A 让车尾向左，D 让车尾向右。按 V 切换为手动控制前轮 |
-| **空格** · **潜行键** | 手刹驻车，然后下车。满载从极速用脚刹需约 12.5 格，手刹需约 8.75 格 |
+| **空格** · **潜行键** | 手刹驻车，然后下车。满载从极速用脚刹需约 12.7 格，手刹需约 8.9 格 |
 | **H** · **L** | 按住 H 鸣笛，松开停止。驾驶时点按 L 开关前灯，长按只切换一次。下车后 L 仍打开进度页 |
 | **F5** · **K** | F5 切换游戏视角。K 开关自动跟车，开启时倒车镜头会转向车尾 |
 | 右键侧面油箱 | 停稳驻车后添加煤炭或木炭。拿铁锭潜行右键油箱，每个修复 20 点车况 |
@@ -127,6 +131,7 @@
 
 | 版本 | 文件与范围 |
 | --- | --- |
+| [0.1.1 正式版](https://github.com/Civinar-Riley/riley-dayun/releases/tag/v0.1.1) | 修复连续台阶、坡顶与陡坡后轮的支撑误判，提高前进、倒车和爬坡速度，同步调整加速、刹车与仪表。见[验证记录](docs/试玩验收.md#terrain-speed) |
 | [0.1.0 正式版](https://github.com/Civinar-Riley/riley-dayun/releases/tag/v0.1.0) | 新增 14 项中英文进度，覆盖造车、驾驶、双人同行、货运和维护。见[正式版验收与校验](docs/试玩验收.md#v010) |
 | 0.1.0-alpha.4 | 修复驶出浅沟时误停、贴墙与低顶下镜头被车厢挡住的问题。见[34 项游戏测试、试驾和成品校验](docs/试玩验收.md#alpha4) |
 | 0.1.0-alpha.3 | 修复过坡顶误停，补充坡道、绕树倒车入库和满载运输测试。见[验收记录](docs/试玩验收.md#alpha3) |

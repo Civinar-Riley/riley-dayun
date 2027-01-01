@@ -109,7 +109,7 @@ final class TruckAudio {
             super.tick();
             if (!truck.state(flag) || truck.isSilent()) { stop(); return; }
             if (flag == Truck.HORN) return;
-            float speed = Math.abs(truck.speed()) / 10f;
+            float speed = (float)Math.min(1,Math.abs(truck.speed()) / Drive.MAX_FORWARD);
             float throttle = truck.state(Truck.POWER) ? 1 : 0;
             float load = truck.load() / 162f;
             pitch += .18f * (.84f + speed * .68f + throttle * (.16f - .08f * load) - pitch);

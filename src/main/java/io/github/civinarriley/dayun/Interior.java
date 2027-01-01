@@ -38,7 +38,7 @@ final class Interior {
         m.box(0x27394c,.267,2.18,3.01,.853,2.217,3.265);
         for (int side:new int[]{-1,1}) {
             double x=.56+.146*side;
-            double f=side==1?Math.abs(t.speed())/10:Math.min(1,t.range()/3200.0);
+            double f=side==1?Math.min(1,Math.abs(t.speed())/Drive.MAX_FORWARD):Math.min(1,t.range()/3200.0);
             m.ps.pushPose();m.ps.translate(x,2.089,3.035);
             m.lit=true;
             for (int j=0;j<=10;j++) {

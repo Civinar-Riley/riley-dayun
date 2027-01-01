@@ -66,8 +66,9 @@ def string(s): return struct.pack('>H',len(s))+s.encode()
 def tag(t,n,p): return bytes([t])+string(n)+p
 def xyz(name,x,y,z): return tag(9,name,b'\x03'+i(3)+i(x)+i(y)+i(z))
 def compounds(name,values): return tag(9,name,b'\x0a'+i(len(values))+b''.join(b+b'\0' for b in values))
-file=ROOT/'src/verification/resources/data/riley_dayun/structure/pad.nbt'
-file.parent.mkdir(parents=True,exist_ok=True)
-blocks=[xyz('pos',x,0,z)+tag(3,'state',i(0)) for z in range(48) for x in range(29)]
-data=tag(10,'',tag(3,'DataVersion',i(3955))+xyz('size',29,9,48)+compounds('palette',[tag(8,'Name',string('minecraft:stone'))])+compounds('blocks',blocks)+compounds('entities',[])+b'\0')
-file.write_bytes(gzip.compress(data,mtime=0))
+for name,height,length in [('pad',20,112),('ramp',20,112)]:
+    file=ROOT/f'src/verification/resources/data/riley_dayun/structure/{name}.nbt'
+    file.parent.mkdir(parents=True,exist_ok=True)
+    blocks=[xyz('pos',x,0,z)+tag(3,'state',i(0)) for z in range(length) for x in range(49)]
+    data=tag(10,'',tag(3,'DataVersion',i(3955))+xyz('size',49,height,length)+compounds('palette',[tag(8,'Name',string('minecraft:stone'))])+compounds('blocks',blocks)+compounds('entities',[])+b'\0')
+    file.write_bytes(gzip.compress(data,mtime=0))

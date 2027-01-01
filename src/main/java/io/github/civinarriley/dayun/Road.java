@@ -24,11 +24,6 @@ final class Road {
     enum Obstacle { CLEAR, WALL, GROUND, WATER, CHUNK, ENTITY, BORDER, ANGLE, PORTAL }
     record Body(Drive.Pose pose, double y, double cabSlope, double boxSlope) {
         double floor(double s, boolean rear) { return y + s * (rear ? boxSlope : cabSlope); }
-        // Only interpolate ground height between axles. Extending the pitch past the hitch
-        // or out under an overhang turns the lip of a one-block dip into a taller obstacle.
-        double groundHeight(double s, boolean rear) {
-            return floor(rear ? clamp(s,-Drive.DRAWBAR,0) : clamp(s,0,2.7),rear);
-        }
         Vec3 at(double s, double left, double height, boolean rear) {
             return new Vec3(pose.xAt(s, left, rear), floor(s, rear) + height, pose.zAt(s, left, rear));
         }
@@ -88,13 +83,17 @@ final class Road {
     private record Shape(AABB box, boolean log) {}
     private static final class Column {
         final List<Shape> solids = new ArrayList<>(4);
+        int bottom=Integer.MAX_VALUE, top=Integer.MIN_VALUE;
         double water = -Double.MAX_VALUE;
         Obstacle error = Obstacle.CLEAR;
     }
     private final Long2ObjectOpenHashMap<Column> columns = new Long2ObjectOpenHashMap<>();
+    private final double[] cabTrack = new double[(int)ceil(FRONT/.49)+3];
+    private final double[] boxTrack = new double[(int)ceil(-TAIL/.49)+2];
     private final Level world;
     private final Truck self;
     private final int origin;
+    private int bottom, top;
     private final boolean strict;
     private final List<Entity> nearby;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -106,6 +105,7 @@ final class Road {
         this.self = self;
         this.strict = strict;
         origin = Mth.floor(center.y);
+        bottom=origin-5; top=origin+8;
         nearby = world.getEntities(self, new AABB(center, center).inflate(19, 9, 19),
             e -> !e.isSpectator() && e.isAlive() && (e instanceof Truck || (strict && (e instanceof LivingEntity || e.canBeCollidedWith()) && !(e instanceof TruckPart))));
     }
@@ -113,14 +113,14 @@ final class Road {
     private Column column(int x, int z) {
         long k = ((long)x << 32) | (z & 0xffffffffL);
         Column c = columns.get(k);
-        if (c != null) return c;
-        c = new Column();
-        columns.put(k, c);
+        if (c != null && c.bottom<=bottom && c.top>=top) return c;
+        if (c == null) { c = new Column(); columns.put(k,c); }
         cursor.set(x,origin,z);
         if (!world.hasChunkAt(cursor)) c.error = Obstacle.CHUNK;
         else if (!world.getWorldBorder().isWithinBounds(cursor)) c.error = Obstacle.BORDER;
         if (c.error != Obstacle.CLEAR) return c;
-        for (int y = origin - 5; y <= origin + 8; y++) {
+        for (int y = bottom; y <= top; y++) {
+            if (y>=c.bottom && y<=c.top) continue;
             BlockState state = world.getBlockState(cursor.set(x,y,z));
             if (state.isAir() || state.is(BlockTags.LEAVES) || state.is(Blocks.VINE)) continue;
             if (state.is(Blocks.NETHER_PORTAL) || state.is(Blocks.END_PORTAL) || state.is(Blocks.END_GATEWAY)) {
@@ -136,6 +136,7 @@ final class Road {
                 c.solids.add(new Shape(new AABB(x,y,z,x+1,y+1,z+1),log));
             } else for (AABB bb : shape.toAabbs()) c.solids.add(new Shape(bb.move(x,y,z),log));
         }
+        c.bottom=min(c.bottom,bottom); c.top=max(c.top,top);
         return c;
     }
 
@@ -160,6 +161,16 @@ final class Road {
             fail(col.water >= expected ? Obstacle.WATER : Obstacle.GROUND, x,expected-1,z);
             return expected;
         }
+        // An internal block face is not a surface: otherwise consecutive samples in
+        // one column could climb through a two-block wall one buried face at a time.
+        for (Shape shape : col.solids) {
+            AABB a=shape.box;
+            if (a.minY <= floor + EPS && a.maxY > floor + EPS
+                && x >= a.minX - EPS && x <= a.maxX + EPS && z >= a.minZ - EPS && z <= a.maxZ + EPS) {
+                fail(Obstacle.WALL,x,floor,z);
+                return expected;
+            }
+        }
         if (col.water > floor + 1 + EPS) fail(Obstacle.WATER,x,floor+1,z);
         return floor;
     }
@@ -176,6 +187,10 @@ final class Road {
         problem = Obstacle.CLEAR;
         blocked = null;
         if (abs(p.bend()) > Drive.LIMIT + EPS) { fail(Obstacle.ANGLE,p.x(),prior.y,p.z()); return null; }
+        // Include the pitched trailer's low wheels and high roof. A fixed band
+        // around the hitch loses the road after five consecutive uphill steps.
+        bottom=Mth.floor(min(prior.y,min(prior.floor(FRONT,false),prior.floor(TAIL,true))))-5;
+        top=Mth.ceil(max(prior.y,max(prior.floor(FRONT,false),prior.floor(TAIL,true)))+HEIGHT)+3;
         double y = axle(p,0,false,prior.y);
         double front = axle(p,2.7,false,prior.floor(2.7,false));
         double rear = axle(p,-Drive.DRAWBAR,true,prior.floor(-Drive.DRAWBAR,true));
@@ -183,7 +198,11 @@ final class Road {
         if (flat && (abs(y-prior.y)>EPS || abs(front-y)>EPS || abs(rear-y)>EPS)) {
             fail(Obstacle.GROUND,p.x(),y,p.z()); return null;
         }
-        if (abs(front-y)>2+EPS || abs(rear-y)>3+EPS) { fail(Obstacle.WALL,p.x(),y,p.z()); return null; }
+        // A one-block lip at a grade change can add a block to the axle span.
+        // The wheel-track walk below still rejects any individual taller face.
+        if (abs(front-y)>ceil(2.7)+1+EPS || abs(rear-y)>ceil(Drive.DRAWBAR)+1+EPS) {
+            fail(Obstacle.WALL,p.x(),y,p.z()); return null;
+        }
         Body b = new Body(p,y,(front-y)/2.7,(y-rear)/Drive.DRAWBAR);
         Section cab=b.cab(), box=b.box();
         if (!clear(cab,flat) || !clear(box,flat)) return null;
@@ -202,13 +221,30 @@ final class Road {
         AABB bounds = s.bounds();
         if (bounds.maxY > world.getMaxBuildHeight() || bounds.minY < world.getMinBuildHeight())
             return fail(Obstacle.BORDER,s.cx,bounds.minY,s.cz);
+        double[] track=s.rear ? boxTrack : cabTrack;
+        int hitch=(int)ceil(-s.lo/.49);
+        // Follow the road in steps shorter than half a block, including both
+        // overhangs. Axle pitch cannot describe the stair treads around a crest.
+        if (!flat) {
+            track[hitch]=s.body.y;
+            for (int i=hitch-1;i>=0;i--) {
+                track[i]=axle(s.body.pose,s.lo*(hitch-i)/hitch,s.rear,track[i+1]);
+                if (problem != Obstacle.CLEAR) return false;
+            }
+            for (int i=hitch+1;i<track.length;i++) {
+                track[i]=axle(s.body.pose,s.hi*(i-hitch)/(track.length-hitch-1),s.rear,track[i-1]);
+                if (problem != Obstacle.CLEAR) return false;
+            }
+        }
         for (int x=Mth.floor(bounds.minX); x<=Mth.floor(bounds.maxX); x++) {
             for (int z=Mth.floor(bounds.minZ); z<=Mth.floor(bounds.maxZ); z++) {
                 if (!s.overlaps(x+0.5,z+0.5,0.5,0.5,0)) continue;
                 Column col = column(x,z);
                 double at=clamp(s.forward(x+.5,z+.5),s.lo,s.hi);
                 double y = s.body.floor(at,s.rear);
-                double stepTop = flat ? y : s.body.groundHeight(at,s.rear) + 1;
+                double sample=clamp(at<0?hitch*(1-at/s.lo):hitch+(track.length-hitch-1)*at/s.hi,0,track.length-1);
+                int index=min((int)sample,track.length-2);
+                double stepTop = flat ? y : track[index]+(track[index+1]-track[index])*(sample-index)+1;
                 if (col.error != Obstacle.CLEAR) return fail(col.error,x,y,z);
                 boolean supported = false;
                 for (Shape shape : col.solids) {
@@ -226,12 +262,6 @@ final class Road {
                 }
                 if (flat && !supported) return fail(Obstacle.GROUND,x,y-1,z);
             }
-        }
-        // Sample the whole wheel tracks, not just three isolated points across a ditch.
-        if (!flat) for (int i=0; i<=(s.rear ? 14 : 7); i++) {
-            double f=s.rear ? -i*.49 : i*.49;
-            axle(s.body.pose,f,s.rear,s.body.groundHeight(f,s.rear));
-            if (problem != Obstacle.CLEAR) return false;
         }
         return true;
     }

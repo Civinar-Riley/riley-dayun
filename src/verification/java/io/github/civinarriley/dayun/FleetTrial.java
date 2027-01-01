@@ -79,7 +79,7 @@ public final class FleetTrial {
                 fail(server, "load, health or lock changed"); return;
             }
             if (moving) {
-                if (t.driver() == null || (age >= WARMUP && t.speed() < 9.99)) {
+                if (t.driver() == null || (age >= WARMUP && t.speed() < Drive.MAX_FORWARD-.01)) {
                     fail(server, "driver or speed lost at " + t.position() + " speed=" + t.speed()); return;
                 }
                 t.input(t.driver(), Drive.FORWARD | Drive.RIGHT);

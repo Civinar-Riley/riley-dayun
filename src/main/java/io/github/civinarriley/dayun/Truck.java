@@ -260,7 +260,8 @@ public final class Truck extends Entity {
     private void moveRig(double distance, Player p, boolean free, double before) {
         Road road=new Road(level(),this,position(),false);
         Road.Body start=body(), at=start;
-        int count=max(1,(int)ceil(abs(distance)/.10));
+        double resolution=distance<0 && abs(start.pose().bend())>40 ? .04 : .10;
+        int count=max(1,(int)ceil(abs(distance)/resolution));
         double step=distance/count, accepted=0;
         for (int i=0;i<count;i++) {
             var next=at.pose().advance(step,drive.steer);

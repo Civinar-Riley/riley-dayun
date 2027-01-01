@@ -31,7 +31,7 @@ public final class FleetView {
         int visible = 0;
         for (var e : mc.level.entitiesForRendering()) if (e instanceof Truck t) {
             visible++;
-            if (t.load() != 162 || (expected == 10 ? !t.state(Truck.PARKED) : t.speed() < 9.99)) failed = true;
+            if (t.load() != 162 || (expected == 10 ? !t.state(Truck.PARKED) : t.speed() < Drive.MAX_FORWARD-.01)) failed = true;
         }
         if (visible != expected || mc.screen != null || mc.getOverlay() != null) failed = true;
         if (parts[1].equals("start")) {

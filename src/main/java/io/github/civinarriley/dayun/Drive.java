@@ -7,6 +7,7 @@ public final class Drive {
     public static final int FORWARD = 1, REVERSE = 2, LEFT = 4, RIGHT = 8, PARK = 16, HORN = 32,
         LIGHT = 64, MANUAL = 128;
     public static final double DRAWBAR = 5.1, LIMIT = 50, RADIUS = 7.5;
+    public static final double MAX_FORWARD = 18, MAX_REVERSE = 5;
     private static final int PEDALS = FORWARD | REVERSE;
     private int latch;
     public double speed, steer;
@@ -41,20 +42,20 @@ public final class Drive {
         powered = !braking && direction != 0 && (latch & pedals) == 0 && fuel;
         double old = speed;
         if (braking) {
-            speed = approach(speed, 0, 0.25 * load / (hand ? 0.7 : 1));
+            speed = approach(speed, 0, 0.8 * load / (hand ? 0.7 : 1));
         } else if (powered) {
             parked = false;
-            double maximum = direction > 0 ? 10 : 3;
+            double maximum = direction > 0 ? MAX_FORWARD : MAX_REVERSE;
             if (direction < 0 && abs(bend) > 35) maximum *= max(0.2, (LIMIT - abs(bend)) / 15);
-            if (slope * direction > 0.04) maximum *= 0.68;
-            speed = approach(speed, maximum * direction, load * (abs(speed) > maximum ? 0.18 : 0.1));
+            if (slope * direction > 0.04) maximum *= 0.8;
+            speed = approach(speed, maximum * direction, load * (abs(speed) > maximum ? 0.3 : 0.2));
         } else {
             speed = approach(speed, 0, 0.045);
         }
         if (abs(speed) < 1e-7) speed = 0;
         if (speed == 0 && hand) parked = true;
         int turn = ((keys & RIGHT) != 0 ? 1 : 0) - ((keys & LEFT) != 0 ? 1 : 0);
-        double target = turn * (1 - clamp((abs(speed) - 4) / 6, 0, 1) * 0.5);
+        double target = turn * (1 - clamp((abs(speed) - 4) / (MAX_FORWARD - 4), 0, 1) * 0.5);
         if (speed < 0 && (keys & MANUAL) == 0) {
             // Control the articulation angle instead of the tractor heading in reverse.
             double curve = sin(toRadians(bend)) / DRAWBAR + 0.48 * toRadians(bend - turn * 27);

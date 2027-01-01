@@ -80,6 +80,7 @@ public final class TrialClient {
         ticks++;
         if (mode.equals("creative")) { creative(mc); return; }
         if (mode.equals("solo")) { solo(mc); return; }
+        if (mode.equals("terrain")) { terrain(mc); return; }
         if (mode.equals("return")) { revisit(mc); return; }
         if (!mode.equals("duo")) return;
         var p=mc.player;
@@ -190,6 +191,84 @@ public final class TrialClient {
         } else if (progress==2) {
             if (++seated==40) shot(mc,"creative-tab");
             if (seated==65) close(mc);
+        }
+    }
+    private static boolean hillSeen, hillShot;
+    private static void terrain(Minecraft mc) {
+        if (progress==0) { solo(mc); return; }
+        var p=mc.player;
+        var server=mc.getSingleplayerServer();
+        if (p==null || server==null || mc.level==null || mc.getOverlay()!=null || mc.screen!=null) return;
+        if (progress==1) {
+            progress=2; seated=0;
+            var item=new ItemStack(Dayun.TRUCK.get());
+            p.getInventory().setItem(0,item); mc.gameMode.handleCreativeModeItemAdd(item.copy(),36);
+            server.execute(() -> {
+                var l=server.overworld(); var host=server.getPlayerList().getPlayers().getFirst();
+                TrialServer.prepare(l);
+                for (int z=-26;z<=115;z++) for (int x=-4;x<=4;x++) {
+                    int height=z<0 || z>=24?0:z<6?z+1:z<18?6:23-z;
+                    l.setBlock(new BlockPos(x,TrialServer.Y-1,z),Blocks.ANDESITE.defaultBlockState(),2);
+                    for (int dy=0;dy<=12;dy++) l.setBlock(new BlockPos(x,TrialServer.Y+dy,z),
+                        (dy<height?Blocks.STONE:Blocks.AIR).defaultBlockState(),2);
+                }
+                host.getAbilities().flying=true; host.onUpdateAbilities();
+                host.teleportTo(l,.5,TrialServer.Y,-19.85,0,38);
+            });
+            return;
+        }
+        if (progress==2) {
+            if (++seated==45) {
+                var pos=TrialServer.pad;
+                check(mc.gameMode.useItemOn(p,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atBottomCenterOf(pos.above()),Direction.UP,pos,false))
+                    .consumesAction(),"terrain truck placement");
+                progress=3; seated=0;
+            }
+            return;
+        }
+        var trucks=mc.level.getEntitiesOfClass(Truck.class,new AABB(TrialServer.pad).inflate(140));
+        if (trucks.isEmpty()) return;
+        var t=trucks.getFirst();
+        if (progress==3) {
+            if (++seated==10) server.execute(() -> {
+                var l=server.overworld(); var real=(Truck)l.getEntity(t.getId());
+                for (int i=0;i<162;i++) real.freight.cargo.setItem(i,new ItemStack(net.minecraft.world.item.Items.COBBLESTONE,64));
+                real.freight.fuel.setItem(0,new ItemStack(net.minecraft.world.item.Items.COAL,16));
+                var host=server.getPlayerList().getPlayers().getFirst();
+                Vec3 at=real.body().at(2.55,2.5,0,false);
+                host.teleportTo(l,at.x,at.y,at.z,90,12);
+            });
+            if (seated==35) {
+                var part=t.getParts()[0];
+                mc.gameMode.interactAt(p,part,new EntityHitResult(part,part.getBoundingBox().getCenter()),InteractionHand.MAIN_HAND);
+            }
+            if (t.isDriver(p)) {
+                progress=4; seated=0;
+                mc.options.hideGui=false; mc.options.fov().set(65);
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK); p.setXRot(12);
+                mc.options.keyUp.setDown(true);
+            }
+            return;
+        }
+        if (progress==4) {
+            seated++;
+            hillSeen|=t.getY()>TrialServer.Y+5.9;
+            if (!hillShot && t.getZ()>2 && t.getZ()<6 && t.getY()>=TrialServer.Y+3) {
+                hillShot=true; shot(mc,"continuous-climb");
+            }
+            if (seated>8 && t.state(Truck.PARKED)) { check(false,"terrain drive stopped at "+t.position()); close(mc); return; }
+            if (t.getZ()>55 && t.speed()>17.99) {
+                check(hillSeen && hillShot && t.load()==162 && t.health()==100,
+                    "terrain crest="+hillSeen+" shot="+hillShot+" cargo="+t.load()+" health="+t.health());
+                log("terrain full-load ascent/descent, speed="+t.speed()+" health="+t.health());
+                shot(mc,"top-speed");
+                mc.options.keyUp.setDown(false); mc.options.keyJump.setDown(true);
+                progress=5; seated=0;
+            }
+        } else if (progress==5 && ++seated>40) {
+            check(t.state(Truck.PARKED) && t.speed()==0 && t.health()==100,"terrain handbrake");
+            mc.options.keyJump.setDown(false);
+            log((errors==0?"PASS":"FAIL")+" terrain "+t.position()); close(mc);
         }
     }
     private static void solo(Minecraft mc) {

@@ -12,18 +12,18 @@ public final class DriveTest {
     static void measure(int slots, int brake) {
         Drive d = new Drive();
         int ticks = 0;
-        while (d.speed < 9.9999 && ticks < 200) { tick(d, FORWARD, slots); ticks++; }
-        near(d.speed, 10, 0.00001);
-        near(ticks, slots == 0 ? 100 : 125, 0.1);
+        while (d.speed < 17.9999 && ticks < 200) { tick(d, FORWARD, slots); ticks++; }
+        near(d.speed, 18, 0.00001);
+        near(ticks, slots == 0 ? 90 : 113, 0.1);
         double distance = 0;
         for (int i = 0; i < 80; i++) distance += tick(d, brake, slots);
-        near(distance, (slots == 0 ? 10 : 12.5) * (brake == PARK ? 0.7 : 1), 0.01);
+        near(distance, (slots == 0 ? 10.125 : 12.65625) * (brake == PARK ? 0.7 : 1), 0.01);
         check(d.speed == 0, "no gear change under braking");
         if (brake == REVERSE) {
             tick(d, 0, slots);
             check(tick(d, REVERSE, slots) < 0, "new reverse press");
             for (int i = 0; i < 40; i++) tick(d, REVERSE, slots);
-            near(d.speed, -3, 0.00001);
+            near(d.speed, -5, 0.00001);
             for (int i = 0; i < 30; i++) tick(d, FORWARD, slots);
             check(d.speed == 0, "reverse to forward latch");
         }
@@ -36,6 +36,11 @@ public final class DriveTest {
         check(tick(d, FORWARD, 0) == 0 && d.parked, "loading lock");
         tick(d, 0, 0);
         check(tick(d, FORWARD, 0) > 0, "release after loading");
+        for (int slots : new int[]{0,162}) for (int direction : new int[]{FORWARD,REVERSE}) {
+            d=new Drive();
+            for (int i=0;i<200;i++) d.tick(direction,slots,0,direction==FORWARD?1:-1,true,false);
+            near(d.speed,direction==FORWARD?14.4:-4,0.00001);
+        }
         Pose p = new Pose(0,0,0,0);
         for (int i = 0; i < 2200; i++) p = p.advance(0.05, 1);
         double radius = hypot(p.xAt(-DRAWBAR, 0, true) + RADIUS, p.zAt(-DRAWBAR, 0, true));
