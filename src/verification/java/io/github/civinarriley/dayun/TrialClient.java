@@ -7,9 +7,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
@@ -78,6 +78,7 @@ public final class TrialClient {
         if (since==0) since=System.currentTimeMillis();
         if (System.currentTimeMillis()-since>170000) { log("FAIL timeout progress="+progress+" screen="+mc.screen); close(mc); return; }
         ticks++;
+        if (mode.equals("creative")) { creative(mc); return; }
         if (mode.equals("solo")) { solo(mc); return; }
         if (mode.equals("return")) { revisit(mc); return; }
         if (!mode.equals("duo")) return;
@@ -162,6 +163,35 @@ public final class TrialClient {
             close(mc);
         }
     }
+    private static void creative(Minecraft mc) {
+        if (progress==0) { solo(mc); return; }
+        if (mc.player==null || mc.level==null || mc.getOverlay()!=null) return;
+        if (progress==1 && mc.screen==null) {
+            progress=2;
+            mc.setScreen(new CreativeModeInventoryScreen(mc.player,mc.level.enabledFeatures(),false) {
+                @Override protected void init() {
+                    super.init();
+                    var tab=Dayun.TAB.get();
+                    while (!getCurrentPage().getVisibleTabs().contains(tab)) {
+                        var previous=getCurrentPage();
+                        children().stream().filter(c -> c instanceof net.minecraft.client.gui.components.Button b
+                            && b.getMessage().getString().equals(">"))
+                            .map(c -> (net.minecraft.client.gui.components.Button)c).findFirst().orElseThrow().onPress();
+                        if (getCurrentPage()==previous) throw new IllegalStateException("Creative tab is missing");
+                    }
+                    var page=getCurrentPage();
+                    int x=leftPos+27*page.getColumn(tab)+13;
+                    int y=topPos+(page.isTop(tab)?-16:imageHeight+16);
+                    mouseClicked(x,y,0);
+                    mouseReleased(x,y,0);
+                    log("creative contents "+getMenu().items);
+                }
+            });
+        } else if (progress==2) {
+            if (++seated==40) shot(mc,"creative-tab");
+            if (seated==65) close(mc);
+        }
+    }
     private static void solo(Minecraft mc) {
         if (progress==0 && mc.screen instanceof TitleScreen && mc.getOverlay()==null) {
             progress=1;
@@ -177,8 +207,7 @@ public final class TrialClient {
             progress=2;
             mc.options.fov().set(39); mc.options.hideGui=true; mc.options.setCameraType(CameraType.FIRST_PERSON);
             CreativeModeTabs.tryRebuildTabContents(mc.level.enabledFeatures(),false,mc.level.registryAccess());
-            var tools=BuiltInRegistries.CREATIVE_MODE_TAB.getOrThrow(CreativeModeTabs.TOOLS_AND_UTILITIES);
-            var truck=tools.getDisplayItems().stream().filter(s -> s.is(Dayun.TRUCK.get())).findFirst();
+            var truck=Dayun.TAB.get().getDisplayItems().stream().filter(s -> s.is(Dayun.TRUCK.get())).findFirst();
             if (truck.isEmpty()) { check(false,"missing creative truck"); close(mc); return; }
             p.getInventory().setItem(0,truck.get().copy());
             mc.gameMode.handleCreativeModeItemAdd(truck.get().copy(),36);

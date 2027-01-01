@@ -4,8 +4,8 @@
 set -euo pipefail
 mode=${1:-}
 case "$mode" in
-    solo|duo|fleet) ;;
-    *) echo 'Usage: bash tools/trial.sh solo|duo|fleet' >&2; exit 2 ;;
+    creative|solo|duo|fleet) ;;
+    *) echo 'Usage: bash tools/trial.sh creative|solo|duo|fleet' >&2; exit 2 ;;
 esac
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 classes="$root/build/classes/java/main"
@@ -76,9 +76,13 @@ function wait_for_server() {
 
 trap finish_trial EXIT
 fps=42
-if [[ $mode == solo ]]; then
+if [[ $mode == solo || $mode == creative ]]; then
     (run_game client Driver 1800 --width 1440 --height 810) >"$trial/Driver.log" 2>&1
-    grep -q 'PASS solo' "$trial/Driver.log"
+    if [[ $mode == solo ]]; then
+        grep -q 'PASS solo' "$trial/Driver.log"
+    else
+        grep -q 'captured creative-tab' "$trial/Driver.log"
+    fi
     exit 0
 fi
 
