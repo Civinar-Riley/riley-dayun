@@ -115,6 +115,8 @@
 | [previews/gameplay](previews/gameplay/) | 客户端实机图集 |
 | [previews/design](previews/design/) | 原创设计图稿，包括[外观](previews/design/truck-concept.png)、[比例](previews/design/truck-dimensions.png)、[转弯](previews/design/truck-turn.png)、[装卸](previews/design/truck-loading.png)和[合成](previews/design/truck-crafting.png) |
 
+正式设计图和实机截图保留在 `previews/` 并纳入版本控制。构建、试驾输出和临时源码快照放在 `build/`、`run*/` 和 `.local/`，均由 `.gitignore` 排除。本地 `releases/` 仅保留当前正式版 JAR 与 SHA-256 校验文件；历史版本从发布页获取。
+
 ## ❓ 常见问题
 
 **关上尾门后为什么踩油门还不走？** 先确认无人打开货厢或油箱。等尾门完全关好，松开再按 W。仍未起步时，检查续航和车况。

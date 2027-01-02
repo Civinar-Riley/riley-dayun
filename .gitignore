@@ -11,3 +11,24 @@ releases/
 .project
 .settings/
 docs/images/truck-reference.png
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Temporary outputs and source snapshots
+*.log
+*.tmp
+*.temp
+*.hprof
+*~
+/*.tgz
+/*.tar
+/*.tar.gz
+/*.b64
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
